@@ -142,7 +142,7 @@ export function SyncConflictPanel({ records, onClose, onResolve }: Props) {
       if (event.shiftKey && (document.activeElement === first || !panelRef.current?.contains(document.activeElement))) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && (document.activeElement === last || !panelRef.current?.contains(document.activeElement))) { event.preventDefault(); first.focus() }
     }} tabIndex={-1}>
-      <header className="sync-conflict-heading"><div><p>当前设备 · 本机副本</p><h2 id={titleId}>同步冲突核对</h2></div><button ref={closeRef} type="button" aria-label="关闭同步冲突核对" disabled={Boolean(resolvingId)} onClick={onClose}>×</button></header>
+      <header className="sync-conflict-heading"><div><p>当前设备 · 本机副本</p><h2 id={titleId}>记录不一致，请核对</h2></div><button ref={closeRef} type="button" aria-label="关闭记录核对" disabled={Boolean(resolvingId)} onClick={onClose}>×</button></header>
       <p className="sync-conflict-explanation">本机未被云端接受的修改已另存副本。请比较本机副本与云端记录；此处不会自动用本机内容覆盖云端。副本仅保留在当前设备，清除浏览器资料可能丢失。</p>
       <p className="sync-conflict-explanation">标记已核对后，有云端版本的记录采用云端内容；云端未接受、且之后未再编辑的草稿会从活动账本移除，之后已再编辑的内容保留。本机修改副本仍可在已处理历史中查看。</p>
       <div className="sync-conflict-tabs" role="group" aria-label="副本状态"><button type="button" aria-pressed={!showHistory} disabled={Boolean(resolvingId)} onClick={() => { setShowHistory(false); setFallbackId('') }}>待核对 · {pending.length}</button><button type="button" aria-pressed={showHistory} disabled={Boolean(resolvingId)} onClick={() => { setShowHistory(true); setFallbackId('') }}>已处理历史 · {history.length}</button></div>

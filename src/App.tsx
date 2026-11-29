@@ -1119,7 +1119,7 @@ export default function App() {
 
   const deleteTicket = async (ticket: TicketRecord) => {
     if (requestLoginForWrite()) return
-    if (!window.confirm(`确认删除 ${formatDate(ticket.issueDate)} 的「${ticket.supplierName}」记录吗？删除后会同步从全部设备、统计和报表中移除。`)) return
+    if (!window.confirm(`确认删除这条订单吗？\n客户：${ticket.guestName?.trim() || '未填写'}\n日期：${formatDate(ticket.issueDate)}\n项目：${ticket.projectName}${ticket.subItemName ? ` · ${ticket.subItemName}` : ''}\n人数／数量：${ticket.personCount ?? '未填写'}\n利润：${formatThb(getProfit(ticket))}\n删除后会同步从全部设备、统计和报表中移除。`)) return
     try {
       await ledgerRepository.deleteTicket(ticket); await refresh()
       setToast('记录已删除，统计已重新计算。'); void synchronise()

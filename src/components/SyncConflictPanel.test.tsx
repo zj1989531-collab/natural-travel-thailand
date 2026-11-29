@@ -25,7 +25,7 @@ describe('sync conflict comparison panel', () => {
   it('shows both business snapshots and explains the manual resolution without performing a write', () => {
     const onResolve = vi.fn(async () => {})
     const html = renderToStaticMarkup(<SyncConflictPanel records={[conflict]} onClose={() => {}} onResolve={onResolve} />)
-    for (const text of ['role="dialog"', 'aria-modal="true"', '同步冲突核对', '本机保存的修改副本', '核对时取得的云端记录', '李湘光、龙粉萍', 'Aditya', '2026-10-16', '09:35', '泰拳', 'VIP', '供货商甲', '本机备注', '云端备注', '云端已有更新', '另一台设备已更新', '复制本机内容', '保留当前账本并标记已核对', '不会自动用本机内容覆盖云端', '从活动账本移除', '之后已再编辑的内容保留', '当前设备']) expect(html).toContain(text)
+    for (const text of ['role="dialog"', 'aria-modal="true"', '记录不一致，请核对', '本机保存的修改副本', '核对时取得的云端记录', '李湘光、龙粉萍', 'Aditya', '2026-10-16', '09:35', '泰拳', 'VIP', '供货商甲', '本机备注', '云端备注', '云端已有更新', '另一台设备已更新', '复制本机内容', '保留当前账本并标记已核对', '不会自动用本机内容覆盖云端', '从活动账本移除', '之后已再编辑的内容保留', '当前设备']) expect(html).toContain(text)
     expect(onResolve).not.toHaveBeenCalled()
   })
 
