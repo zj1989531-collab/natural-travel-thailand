@@ -1203,7 +1203,7 @@ export default function App() {
           {cloudConfigured ? (
             <section className={`sync-banner ${syncStatus.tone}`} role="status" aria-live="polite">
               <div><strong>{syncStatus.label}</strong><span>{user ? `${user.email ?? '当前账号'} · ${syncStatus.detail}` : syncStatus.detail}</span></div>
-              {user ? <button type="button" onClick={() => void signOut()}>退出</button> : <button type="button" onClick={() => setLoginOpen(true)}>登录</button>}
+              {user ? <div>{syncStatus.label === '同步待重试' && <button type="button" disabled={syncing || offline} onClick={() => void synchronise()}>重试同步</button>}<button type="button" onClick={() => void signOut()}>退出</button></div> : <button type="button" onClick={() => setLoginOpen(true)}>登录</button>}
             </section>
           ) : (
             <section className="sync-banner warning">
