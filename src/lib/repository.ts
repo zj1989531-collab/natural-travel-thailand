@@ -958,6 +958,9 @@ export const ledgerRepository = {
     const userId = owner.userId
     const current = (await db.getProjects()).find((project) => project.id === id && project.userId === userId)
     if (!current) throw new Error('当前账号无法修改这个项目价格。')
+    const supplier = input.supplierId && !current.manualSupplier ? (await db.getSuppliers()).find(item => item.id === input.supplierId && item.userId === userId && !item.mergedIntoId) : undefined
+    if (input.supplierId && !current.manualSupplier && !supplier) throw new Error('请选择当前账号已录入的供货商。')
+    if (supplier && (await db.getProjects()).some(project => project.id !== id && project.userId === userId && !project.mergedIntoId && project.supplierId === supplier.id && normalizeSupplier(cleanProjectLabel(project.name)) === normalizeSupplier(cleanProjectLabel(current.name)) && normalizeSupplier(cleanProjectLabel(project.subItemName)) === normalizeSupplier(cleanProjectLabel(current.subItemName)))) throw new Error('该供货商的这个项目子项已存在。')
     if (input.quantityUnit && !['person', 'item'].includes(input.quantityUnit)) throw new Error('请选择有效的数量单位。')
     const manualAgentPrice = input.manualAgentPrice ?? current.manualAgentPrice ?? false
     const manualCostPrice = input.manualCostPrice ?? current.manualCostPrice ?? false
@@ -967,6 +970,7 @@ export const ledgerRepository = {
     if (current.entryMode !== 'profit_only') validateAmountPrecision([...(manualCostPrice ? [] : [input.defaultCostThb]), ...(manualAgentPrice ? [] : [input.defaultAgentPriceThb])])
     const updated: Project = {
       ...projectDisplay(current),
+      ...(supplier ? { supplierId: supplier.id, supplierName: supplier.name } : {}),
       ...resolveProjectRules({ ...current, quantityUnit: input.quantityUnit ?? current.quantityUnit, defaultAmountBasis: input.defaultAmountBasis ?? current.defaultAmountBasis, settlementMode: input.settlementMode ?? current.settlementMode }),
       quantityUnit: current.entryMode === 'profit_only' ? current.quantityUnit ?? 'person' : input.quantityUnit ?? current.quantityUnit ?? 'person',
       defaultCostThb: current.entryMode === 'profit_only' || manualCostPrice ? 0 : input.defaultCostThb,

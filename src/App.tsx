@@ -422,7 +422,7 @@ export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject
       projectSaveLock.current = true
       setSaving('project')
       if (editingProject) {
-        await onUpdateProject(editingProject.id, { defaultCostThb, defaultAgentPriceThb, manualAgentPrice, manualCostPrice, quantityUnit, ...projectRules })
+        await onUpdateProject(editingProject.id, { supplierId: manualSupplier ? undefined : projectSupplierId, defaultCostThb, defaultAgentPriceThb, manualAgentPrice, manualCostPrice, quantityUnit, ...projectRules })
       } else {
         await onAddProject({ supplierId: projectSupplierId, manualSupplier, name: projectName, subItemName, entryMode, quantityUnit, manualAgentPrice, manualCostPrice, defaultCostThb, defaultAgentPriceThb, ...projectRules })
       }
@@ -495,7 +495,7 @@ export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject
           <form className="project-form" ref={projectFormRef} onSubmit={event => { event.preventDefault(); void saveProject() }}>
             <fieldset className="form-fields" disabled={saving !== null}>
             <label className="checkbox-label"><input type="checkbox" checked={manualSupplier} onChange={event => setManualSupplier(event.target.checked)} disabled={editingProject !== null} />出票时再选择供货商（不预设）</label>
-            <label>默认供货商<select value={manualSupplier ? '' : projectSupplierId} onChange={(event) => setProjectSupplierId(event.target.value)} required={!manualSupplier} disabled={editingProject !== null || manualSupplier}>
+            <label>默认供货商<select value={manualSupplier ? '' : projectSupplierId} onChange={(event) => setProjectSupplierId(event.target.value)} required={!manualSupplier} disabled={manualSupplier}>
               <option value="">选择供货商</option>
               {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select></label>

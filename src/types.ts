@@ -149,6 +149,7 @@ export interface ProjectInput {
 }
 
 export interface ProjectPricesInput {
+  supplierId?: string
   manualCostPrice?: boolean | null
   defaultAmountBasis?: AmountBasis | null
   settlementMode?: SettlementMode | null
