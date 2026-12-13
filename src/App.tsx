@@ -122,7 +122,10 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   const moreSettingsRef = useRef<HTMLDetailsElement>(null)
   const timeInputRef = useRef<HTMLInputElement>(null)
   const medicineMode = !ticket && (pendingMedicineSave || isMedicineProject({ name: form.projectName, quantityUnit: 'item', entryMode: 'standard' }) && projects.some(isMedicineProject))
-  const selectableProjects = projectOptions ?? projects
+  // Hide only the identified test projects from new-entry selection. Existing
+  // tickets still retain their project so historical editing stays available.
+  const hiddenTestProjects = new Set(['叫车测试', '包船规则测试', '人数计价测试'])
+  const selectableProjects = (projectOptions ?? projects).filter(project => !hiddenTestProjects.has(project.name.trim()) || project.id === ticket?.projectId)
   const independentLedgerProject = isIndependentLedgerProject(form.projectName)
 
   const applyFilledForm = (next: TicketInput) => {
