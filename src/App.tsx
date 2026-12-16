@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { createLedgerBackup, downloadLedgerBackup, exportTicketsToXlsx } from './lib/export'
 import { createId, formatDate, formatNumber, formatThb, getBangkokDate, getBangkokTime, isValidIssueTime, isValidPersonCount } from './lib/format'
 import { canAutoApplyAppUpdate } from './lib/app-update-policy'
+import { recordSaveStatus, stageRecordSaveReceipt, takeRecordSaveReceipt, type RecordSaveReceipt } from './lib/record-save-receipt'
 import { PersonCountField } from './components/PersonCountField'
 import { MedicineItemsField } from './components/MedicineItemsField'
 import { buildMedicineTicketInputs, createMedicineLine, type MedicineLine } from './lib/medicine-selection'
@@ -637,6 +638,7 @@ export default function App() {
   const [syncMessage, setSyncMessage] = useState('')
   const [syncRetryNeeded, setSyncRetryNeeded] = useState(false)
   const [toast, setToast] = useState('')
+  const [recordSaveReceipt, setRecordSaveReceipt] = useState<RecordSaveReceipt | null>(null)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [updateRevision, setUpdateRevision] = useState(() => typeof document !== 'undefined' && document.documentElement.dataset.ticketProfitLedgerUpdateReady === 'true' ? 1 : 0)
   const updateReady = updateRevision > 0
@@ -731,7 +733,7 @@ export default function App() {
         setBoxingDraft(undefined)
         setMonthlyStandardDraft(undefined)
         setTickets([]); setSuppliers([]); setProjects([]); setShow79Settlements([]); setSyncConflicts([]); setLedgerAccess(null)
-        setQuery(''); setSupplierFilter(''); setToast('')
+        setQuery(''); setSupplierFilter(''); setToast(''); setRecordSaveReceipt(null)
       }
       userRef.current = nextUser
       setUser(nextUser)
@@ -937,6 +939,13 @@ export default function App() {
   }
 
   const financialAccountId = user?.id ?? (cloudConfigured ? '' : localUserId)
+  const visibleReceipt = recordSaveReceipt?.accountId === financialAccountId ? recordSaveReceipt : null
+  const receiptTicket = visibleReceipt && tickets.find(ticket => ticket.id === visibleReceipt.id && ticket.userId === financialAccountId && !ticket.deletedAt)
+  useEffect(() => {
+    if (!ready || !accountReadyRef.current || !financialAccountId) return
+    const receipt = takeRecordSaveReceipt(() => window.sessionStorage, financialAccountId)
+    if (receipt) { setRecordSaveReceipt(receipt); setView('records') }
+  }, [ready, financialAccountId])
   const openShow69 = (input?: Show69RecordInput) => {
     if (requestLoginForWrite()) return
     setShow69Draft({ id: createId(), accountId: financialAccountId, input })
@@ -971,14 +980,27 @@ export default function App() {
     const epoch = accountEpochRef.current
     const saved = await ledgerRepository.createOrUpdateTicket(input, selectedTicket, operationId)
     if (epoch !== accountEpochRef.current) return
+    const receipt: RecordSaveReceipt = { id: saved.id, accountId: saved.userId, kind: selectedTicket ? 'edit' : 'new', savedAt: Date.now() }
+    const independent = isIndependentLedgerProject(saved.projectName)
+    // A successful transaction is already durable. Let normal boot resume
+    // the existing upload queue. Stay on this page when an offline reload
+    // might fail or another cloud sync is already in flight.
+    if (!independent && navigator.onLine && !syncAbortRef.current && stageRecordSaveReceipt(() => window.sessionStorage, receipt)) {
+      window.location.reload()
+      return
+    }
     setTickets(current => [...current.filter(row => row.id !== saved.id), ticketDisplay(saved)])
     let refreshed = true
     try { await refresh() } catch { refreshed = false }
     if (epoch !== accountEpochRef.current) return
     setFormOpen(false)
-    setToast(!refreshed ? '订单已保存；页面刷新未完成，请同步核对，无需再次保存。' : isIndependentLedgerProject(saved.projectName) ? `${saved.projectName}订单已保存，独立计算，不计入主账本报表。` : ticketSettlementMode(saved) === 'monthly'
-      ? '月结记录已保存，计入所属月报、年报，不计入每日统计。'
-      : selectedTicket ? '记录已更新，统计已重新计算。' : '出票记录已保存，统计已更新。')
+    if (!independent) {
+      setView('records')
+      setRecordDateRange('all'); setDateFilter(''); setQuery(''); setSupplierFilter('')
+      setRecordSaveReceipt(receipt)
+    } else {
+      setToast(refreshed ? `${saved.projectName}订单已保存，独立计算，不计入主账本报表。` : '订单已保存；页面刷新未完成，请同步核对，无需再次保存。')
+    }
     void synchronise()
   }
 
@@ -1261,6 +1283,10 @@ export default function App() {
             <p className="record-date-range">{dateFilter ? `日期：${dateFilter.replaceAll('-', '/')}（曼谷）` : recordDateRange === 'today' ? `今天：${today.replaceAll('-', '/')}（曼谷）` : recordDateRange === 'month' ? `本月：${monthRange.start.replaceAll('-', '/')} — ${monthRange.end.replaceAll('-', '/')}（曼谷自然月）` : '日期范围：全部已录日期'} · 可同时搜索姓名、备注及筛选供货商。</p>
             {(query || dateFilter || supplierFilter || recordDateRange !== 'all') && <button className="clear-filters" type="button" onClick={() => { setQuery(''); setDateFilter(''); setSupplierFilter(''); setRecordDateRange('all') }}>清除筛选</button>}
           </section>
+          {visibleReceipt && <section className="sync-banner" role="status" aria-label="录单保存回执">
+            <div><strong>{visibleReceipt.kind === 'edit' ? '订单修改已保存' : '录单成功'}</strong><span>{recordSaveStatus(cloudConfigured, receiptTicket?.syncStatus)}</span></div>
+            <button type="button" onClick={() => setRecordSaveReceipt(null)}>知道了</button>
+          </section>}
           <div className="record-summary"><span>{visibleTickets.length} 条记录</span><strong>利润 {formatThb(summarise(visibleTickets).profitThb)}</strong></div>
           <section className="records-list">
             {visibleTickets.length === 0 ? <div className="empty-card">没有符合条件的记录。</div> : visibleTickets.map((ticket) => (
