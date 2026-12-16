@@ -17,6 +17,7 @@ export interface Supplier {
 }
 
 export interface Project {
+  isArchived?: boolean | null
   /** Unbound templates use empty supplierId/name locally and NULL supplier_id in PostgreSQL. */
   defaultAmountBasis?: AmountBasis | null
   settlementMode?: SettlementMode | null

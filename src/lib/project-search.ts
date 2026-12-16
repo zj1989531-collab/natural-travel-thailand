@@ -1,4 +1,5 @@
 import type { Project, TicketRecord } from '../types'
+import { selectableCatalogue } from './project-archive'
 import { cleanProjectLabel } from './project-labels'
 
 const normalizeQuery = (value: string) => cleanProjectLabel(value).normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '')
@@ -13,7 +14,7 @@ export const filterProjects = (projects: Project[], query = '', supplierId = '')
 // on both devices after ledger synchronization without browser-only preferences.
 export const recentProjectOptions = (projects: Project[], tickets: TicketRecord[], limit = 5) => {
   if (limit < 1) return []
-  const byId = new Map(projects.filter(row => !row.mergedIntoId).map(row => [row.id, row]))
+  const byId = new Map(selectableCatalogue(projects).map(row => [row.id, row]))
   const selected = new Set<string>()
   const result: Project[] = []
   for (const ticket of [...tickets].filter(row => !row.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))) {

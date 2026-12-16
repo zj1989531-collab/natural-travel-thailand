@@ -32,6 +32,13 @@ describe('monthly record per-person pricing', () => {
     expect(resolveMonthlyPricing('boxing', { ...input, boxingCategory: 'asian' }, [])).toMatchObject({ project: undefined, agentPriceThb: 650, costThb: 620, profitThb: 30, subItemName: '亚洲面孔' })
     expect(resolveMonthlyPricing('boxing', { ...input, boxingCategory: 'western' }, [])).toMatchObject({ project: undefined, agentPriceThb: 900, costThb: 850, profitThb: 50, subItemName: '欧美面孔' })
   })
+  it('does not silently switch to a built-in tariff when the real package is archived', () => {
+    const archived = { ...normal, isArchived: true }
+    const internal = { ...old, defaultAgentPriceThb: 430, defaultCostThb: 400 }
+    expect(monthlyPricingOptions('show69', [archived, internal])).toEqual([])
+    expect(() => resolveMonthlyPricing('show69', input, [archived, internal])).toThrow('已停用')
+    expect(resolveMonthlyPricing('show69', input, [archived, { ...normal, id: 'active' }]).project?.id).toBe('active')
+  })
   it('requires a boxing category even if only one category exists in the catalogue', () => {
     expect(() => resolveMonthlyPricing('boxing', input, [asian])).toThrow('请选择泰拳票种')
     expect(() => resolveMonthlyPricing('boxing', { ...input, projectId: asian.id }, [asian])).toThrow('请选择泰拳票种')

@@ -26,7 +26,7 @@ describe('project search entry controls', () => {
     expect(html).not.toContain('请选择子项/套餐')
   })
   it('adds accessible price search and supplier filter without hiding editing or backup', () => {
-    const html = renderToStaticMarkup(<SupplierSheet suppliers={[{ id: 's', userId: 'u', name: project.supplierName, normalizedName: project.supplierName, createdAt: project.createdAt, updatedAt: project.updatedAt, syncStatus: 'synced' }]} projects={[project]} onAddSupplier={async () => {}} onAddProject={async () => {}} onUpdateProject={async () => {}} onBackup={async () => {}} onClose={() => {}} />)
+    const html = renderToStaticMarkup(<SupplierSheet suppliers={[{ id: 's', userId: 'u', name: project.supplierName, normalizedName: project.supplierName, createdAt: project.createdAt, updatedAt: project.updatedAt, syncStatus: 'synced' }]} projects={[project]} onAddSupplier={async () => {}} onAddProject={async () => {}} onUpdateProject={async () => {}} onSetArchived={async () => {}} onBackup={async () => {}} onClose={() => {}} />)
     for (const text of ['搜索价格表', '筛选供货商', '全部供货商', '编辑价格', '导出全部资料备份']) expect(html).toContain(text)
   })
 })

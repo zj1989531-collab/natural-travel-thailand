@@ -19,7 +19,7 @@ describe('rule and warning controls', () => {
     expect(html).not.toContain('value="per_person" selected=""')
   })
   it('exposes package default controls and allows commission rule editing too', () => {
-    const html = renderToStaticMarkup(<SupplierSheet suppliers={[]} projects={[{ ...project, entryMode: 'profit_only' }]} onAddSupplier={async () => {}} onAddProject={async () => {}} onUpdateProject={async () => {}} onBackup={async () => {}} onClose={() => {}} />)
+    const html = renderToStaticMarkup(<SupplierSheet suppliers={[]} projects={[{ ...project, entryMode: 'profit_only' }]} onAddSupplier={async () => {}} onAddProject={async () => {}} onUpdateProject={async () => {}} onSetArchived={async () => {}} onBackup={async () => {}} onClose={() => {}} />)
     for (const text of ['默认计价', '结算方式', '编辑设置', '仅录利润 · 月结']) expect(html).toContain(text)
   })
 })

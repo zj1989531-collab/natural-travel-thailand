@@ -1,3 +1,4 @@
+import { selectableCatalogue } from '../lib/project-archive'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { AmountBasis, Project, TicketInput, TicketRecord } from '../types'
 import { buildShow79Report, isShow79Project, parseShow79Command, validateShow79Voucher, voucherDate, type Show79VoucherInput } from '../lib/show79'
@@ -39,7 +40,6 @@ export function Show79View({ accountId, initialInput, tickets, projects, settlem
   const [commandMessage, setCommandMessage] = useState('')
   const [pasting, setPasting] = useState(false)
   const [input, setInput] = useState<Show79VoucherInput>(() => ({ guestName: initialInput?.guestName ?? '', date: initialInput?.date ?? getBangkokDate(), people: initialInput?.people ?? 1 }))
-  const showProjects = useMemo(() => projects.filter(project => isShow79Project(project.name) && project.quantityUnit !== 'item'), [projects])
   const [projectId, setProjectId] = useState(() => initialInput?.projectId ?? '')
   const [basis, setBasis] = useState<AmountBasis>('per_person')
   const [price, setPrice] = useState('')
@@ -47,6 +47,7 @@ export function Show79View({ accountId, initialInput, tickets, projects, settlem
   const [commission, setCommission] = useState('')
   const [note, setNote] = useState('')
   const [editing, setEditing] = useState<TicketRecord>()
+  const showProjects = useMemo(() => selectableCatalogue(projects, editing?.projectId).filter(project => isShow79Project(project.name) && project.quantityUnit !== 'item'), [projects, editing?.projectId])
   const [saving, setSaving] = useState(false)
   const [generating, setGenerating] = useState(false)
   const busy = saving || generating

@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { db } from './db'
+import { isProjectArchived } from './project-archive'
 import { createId, getBangkokTime, isValidCalendarDate, isValidIssueTime, isValidPersonCount, normalizeSupplier } from './format'
 import { getSupabase } from './supabase'
 import { needsUpload, nextModifiedAt, type VersionedRecord } from './sync'
@@ -132,6 +133,7 @@ function prepareIndependentCatalogue(owner: LedgerOwnerContext, channel: Indepen
     }
     const subItemName = pricing.subItemName
     let project = ownedProjects.find(row => row.supplierId === supplier.id && cleanProjectLabel(row.name) === channel.projectName && cleanProjectLabel(row.subItemName) === subItemName)
+    if (project && isProjectArchived(project)) throw new Error('默认套餐已停用，请启用或选择其他套餐。')
     if (selectedId && project?.id !== selectedId) throw new Error('所选价格套餐已变化，请重新选择后保存。')
     if (!project) {
       const timestamp = nextModifiedAt(supplier.updatedAt)
@@ -221,7 +223,7 @@ async function ticketsWithCurrentRefunds(tickets: TicketRecord[], owner: LedgerO
 // account versions are checked again by the atomic IndexedDB batch operation.
 function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, supplier: Supplier, owner: LedgerOwnerContext): TicketRecord {
   const input = entry.input
-  if (!isMedicineProject(project) || project.userId !== owner.userId || supplier.userId !== owner.userId || supplier.id !== project.supplierId) throw new Error('请选择当前账号已录入的药品商品套餐。')
+  if (!isMedicineProject(project) || isProjectArchived(project) || project.userId !== owner.userId || supplier.userId !== owner.userId || supplier.id !== project.supplierId) throw new Error('请选择当前账号已录入的药品商品套餐。')
   if (typeof input.supplierName !== 'string' || normalizeSupplier(input.supplierName) !== normalizeSupplier(supplier.name) || typeof input.projectName !== 'string' || cleanProjectLabel(input.projectName) !== cleanProjectLabel(project.name) || typeof input.subItemName !== 'string' || cleanProjectLabel(input.subItemName) !== cleanProjectLabel(project.subItemName)) throw new Error('药品套餐或供货商已变化，请重新选择后保存。')
   if (!isValidCalendarDate(input.issueDate)) throw new Error('请填写有效的出票日期。')
   if ((input.guestName ?? '').trim().length > 100) throw new Error('客户姓名最多100个字符。')
@@ -282,6 +284,7 @@ type CloudTicket = {
 }
 
 type CloudProject = {
+  is_archived?: boolean | null
   manual_supplier?: boolean | null
   manual_cost_price?: boolean | null
   default_amount_basis?: AmountBasis | null
@@ -348,6 +351,7 @@ const toCloudSupplier = (supplier: Supplier) => ({
 })
 
 const toLocalProject = (project: CloudProject): Project => ({
+  isArchived: project.is_archived ?? undefined,
   manualSupplier: project.manual_supplier ?? undefined,
   manualCostPrice: project.manual_cost_price ?? undefined,
   defaultAmountBasis: project.default_amount_basis ?? undefined,
@@ -371,6 +375,7 @@ const toLocalProject = (project: CloudProject): Project => ({
 })
 
 const toCloudProject = (project: Project) => ({
+  ...(project.isArchived == null ? {} : { is_archived: project.isArchived }),
   manual_supplier: project.manualSupplier ?? null,
   manual_cost_price: project.manualCostPrice ?? null,
   default_amount_basis: project.defaultAmountBasis ?? null,
@@ -952,6 +957,16 @@ export const ledgerRepository = {
     return project
   },
 
+  async setProjectArchived(id: string, isArchived: boolean): Promise<Project> {
+    const owner = (await ownerContext(true))!
+    const current = (await db.getProjects()).find(row => row.id === id && row.userId === owner.userId && !row.mergedIntoId)
+    if (!current) throw new Error('当前账号无法修改这个项目状态。')
+    if (isProjectArchived(current) === isArchived) return current
+    const next: Project = { ...current, isArchived, updatedAt: nextModifiedAt(current.updatedAt), syncStatus: statusForWrite() }
+    await db.putProject(next, owner)
+    return next
+  },
+
   async updateProjectPrices(id: string, input: ProjectPricesInput): Promise<Project> {
     validateProjectRules(input)
     const owner = (await ownerContext(true))!
@@ -1016,6 +1031,7 @@ export const ledgerRepository = {
     const supplier = suppliers.find((item) => item.userId === userId && item.normalizedName === normalizedName)
     const projects = await db.getProjects()
     const selectedProject = projects.find(item => item.id === input.projectId && item.userId === userId)
+    if (selectedProject && isProjectArchived(selectedProject) && existing?.projectId !== selectedProject.id) throw new Error('所选套餐已停用，请重新选择。')
     if (selectedProject?.manualSupplier && !supplier) throw new Error('请选择当前账号已录入的供货商。')
     const currentTicket = existing ? await db.getTicket(existing.id) : undefined
     if (existing && (currentTicket ?? existing).userId !== userId) throw new Error('当前账号无法编辑这条记录，请重新打开记录。')

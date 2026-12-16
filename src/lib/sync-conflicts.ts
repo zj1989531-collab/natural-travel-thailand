@@ -61,7 +61,7 @@ const businessRecord = (record: SyncConflictSource): Record<string, unknown> => 
 export const meaningfulRecordChanged = (local: SyncConflictSource, remote: SyncConflictSource): boolean => {
   const localValue = businessRecord(local)
   const remoteValue = businessRecord(remote)
-  for (const rule of ['settlementMode', 'defaultAmountBasis']) {
+  for (const rule of ['settlementMode', 'defaultAmountBasis', 'isArchived']) {
     if (localValue[rule] == null || remoteValue[rule] == null) {
       delete localValue[rule]
       delete remoteValue[rule]

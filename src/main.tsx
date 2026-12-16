@@ -8,7 +8,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     const updateReadyEvent = 'ticket-profit-ledger:update-ready'
     const applyUpdateEvent = 'ticket-profit-ledger:apply-update'
     let registration: ServiceWorkerRegistration | undefined
-    let refreshForUpdate = false
     let hadController = Boolean(navigator.serviceWorker.controller)
     const announceUpdate = () => {
       // Keep a small document-level marker as well as the event. React may not
@@ -29,7 +28,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     }
     window.addEventListener(applyUpdateEvent, () => {
       if (registration?.waiting) {
-        refreshForUpdate = true
         registration.waiting.postMessage({ type: 'SKIP_WAITING' })
       } else {
         // Another tab may have activated the worker already. Its retained
@@ -39,8 +37,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       }
     })
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (refreshForUpdate) window.location.reload()
-      else if (hadController) announceUpdate()
+      // Activation is asynchronous and a draft may have opened since the
+      // request. Ask React to re-check safety instead of reloading here.
+      if (hadController) announceUpdate()
       hadController = true
     })
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`, { updateViaCache: 'none' })

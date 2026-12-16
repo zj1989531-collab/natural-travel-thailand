@@ -1,3 +1,5 @@
+import { isProjectArchived } from '../lib/project-archive'
+import { createSyncConflictBackup, downloadSyncConflictBackup, maxConflictBackupBytes, parseSyncConflictBackup } from '../lib/sync-conflict-backup'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { SyncConflictRecord, SyncConflictSource } from '../lib/sync-conflicts'
 import { formatThb, isValidPersonCount } from '../lib/format'
@@ -7,6 +9,7 @@ import { resolveProjectRules } from '../lib/project-rules'
 import './sync-conflict-panel.css'
 
 interface Props {
+  accountId?: string
   records: SyncConflictRecord[]
   onClose: () => void
   onResolve: (id: string) => Promise<void>
@@ -52,7 +55,7 @@ export const syncConflictSnapshotFields = (record: SyncConflictSource): [string,
       ['记录类型', record.entryMode === 'profit_only' ? '仅录利润' : '普通出票'], ['数量单位', record.quantityUnit === 'item' ? '件' : '人'],
       ['默认计价方式', rules.defaultAmountBasis === 'per_person' ? '按人数／件数计算' : '整单总额'], ['结算方式', rules.settlementMode === 'monthly' ? '月结' : '日结'])
     if (record.entryMode !== 'profit_only') fields.push(['默认售价', record.manualAgentPrice ? '需手动填写' : money(record.defaultAgentPriceThb)], ['默认成本', money(record.defaultCostThb)])
-    if (record.mergedIntoId) fields.push(['状态', '已合并至其他项目'])
+    fields.push(['状态', record.mergedIntoId ? '已合并至其他项目' : isProjectArchived(record) ? '已停用' : '启用中'])
   } else if ('ticketId' in record) {
     fields.push(['原票编号', record.ticketId], ['退票日期', record.refundDate], ['退票时间（曼谷）', record.refundTime || '未记录'],
       ['退票范围', record.isFull ? '全部剩余' : '部分'], ['退票人数／数量', record.personCount == null ? '原数量未知' : String(record.personCount)],
@@ -76,7 +79,43 @@ function Snapshot({ source, title }: { source: SyncConflictSource | null; title:
   return <section className="sync-conflict-snapshot" aria-labelledby={titleId}><h4 id={titleId}>{title}</h4>{source ? <dl>{syncConflictSnapshotFields(source).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p>未取得可显示的云端记录；这不代表云端记录已删除。请联网刷新账本后核对。</p>}</section>
 }
 
-export function SyncConflictPanel({ records, onClose, onResolve }: Props) {
+function SyncConflictBackupTools({ accountId, records, disabled }: { accountId: string; records: SyncConflictRecord[]; disabled: boolean }) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const revision = useRef(0)
+  const [backup, setBackup] = useState<ReturnType<typeof parseSyncConflictBackup> | null>(null)
+  const [state, setState] = useState<{ text: string; error: boolean } | null>(null)
+  useEffect(() => () => { revision.current++ }, [])
+  const download = () => {
+    try {
+      const copy = createSyncConflictBackup(records, accountId, row => syncConflictSnapshotFields(row.localRecord))
+      downloadSyncConflictBackup(copy)
+      setState({ text: `已请求下载 ${copy.rows.length} 条待核对副本。`, error: false })
+    } catch (error) { setState({ text: error instanceof Error ? error.message : '无法导出备份。', error: true }) }
+  }
+  const preview = async (file: File) => {
+    const current = ++revision.current
+    setBackup(null)
+    setState(null)
+    try {
+      if (file.size > maxConflictBackupBytes) throw new Error('备份文件超过 4 MB，无法预览。')
+      const copy = parseSyncConflictBackup(await file.text(), accountId)
+      if (revision.current === current) setBackup(copy)
+    } catch (error) {
+      if (revision.current === current) setState({ text: error instanceof Error ? error.message : '无法读取备份。', error: true })
+    }
+  }
+  return <section className="sync-conflict-backup" aria-label="同步冲突备份">
+    <div className="sync-conflict-actions"><button type="button" disabled={disabled || !records.length} onClick={download}>导出待核对副本</button><button type="button" disabled={disabled} onClick={() => fileRef.current?.click()}>预览备份文件</button></div>
+    <input ref={fileRef} type="file" hidden accept=".json,application/json" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void preview(file) }} />
+    <p className="sync-conflict-footnote">备份只包含本机待核对副本，可能含客户姓名及金额，请妥善保管。预览只读取所选文件，不导入、不改账、不上传。</p>
+    {state && <p className={state.error ? 'sync-conflict-error' : 'sync-conflict-message'} role={state.error ? 'alert' : 'status'}>{state.text}</p>}
+    {backup && <div className="sync-conflict-list"><div className="sync-conflict-item-heading"><h3>备份预览：{backup.rows.length} 条</h3><button type="button" onClick={() => setBackup(null)}>关闭备份预览</button></div><p className="sync-conflict-time">导出时间：{savedTime(backup.exportedAt)}（曼谷）。请与当前账本核对后，需要时手工重新录入。</p>
+      {backup.rows.map((row, index) => <details key={index} className="sync-conflict-snapshot"><summary>{tableLabels[row.table]} · {reasonLabels[row.reason]} · {row.recordId}</summary><p className="sync-conflict-time">副本保存：{savedTime(row.capturedAt)}（曼谷）</p><dl>{row.fields.map(([label, value], fieldIndex) => <div key={fieldIndex}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>)}
+    </div>}
+  </section>
+}
+
+export function SyncConflictPanel({ records, accountId, onClose, onResolve }: Props) {
   const titleId = useId()
   const copyId = useId()
   const panelRef = useRef<HTMLElement>(null)
@@ -145,6 +184,7 @@ export function SyncConflictPanel({ records, onClose, onResolve }: Props) {
       <header className="sync-conflict-heading"><div><p>当前设备 · 本机副本</p><h2 id={titleId}>记录不一致，请核对</h2></div><button ref={closeRef} type="button" aria-label="关闭记录核对" disabled={Boolean(resolvingId)} onClick={onClose}>×</button></header>
       <p className="sync-conflict-explanation">本机未被云端接受的修改已另存副本。请比较本机副本与云端记录；此处不会自动用本机内容覆盖云端。副本仅保留在当前设备，清除浏览器资料可能丢失。</p>
       <p className="sync-conflict-explanation">标记已核对后，有云端版本的记录采用云端内容；云端未接受、且之后未再编辑的草稿会从活动账本移除，之后已再编辑的内容保留。本机修改副本仍可在已处理历史中查看。</p>
+      {accountId && <SyncConflictBackupTools key={accountId} accountId={accountId} records={pending} disabled={Boolean(resolvingId || copyingId)} />}
       <div className="sync-conflict-tabs" role="group" aria-label="副本状态"><button type="button" aria-pressed={!showHistory} disabled={Boolean(resolvingId)} onClick={() => { setShowHistory(false); setFallbackId('') }}>待核对 · {pending.length}</button><button type="button" aria-pressed={showHistory} disabled={Boolean(resolvingId)} onClick={() => { setShowHistory(true); setFallbackId('') }}>已处理历史 · {history.length}</button></div>
       {error && <p className="sync-conflict-error" role="alert">{error}</p>}{message && <p className="sync-conflict-message" role="status">{message}</p>}
       {fallback && <div className="sync-conflict-copy-fallback"><label htmlFor={copyId}>本机内容文字（可长按复制）</label><textarea id={copyId} ref={fallbackRef} readOnly value={syncConflictLocalText(fallback)} onFocus={(event) => event.currentTarget.select()} /></div>}

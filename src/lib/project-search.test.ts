@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project, TicketRecord } from '../types'
+import { isProjectArchived, selectableCatalogue } from './project-archive'
 import { filterProjects, recentProjectOptions } from './project-search'
 const project = (id: string, name = '泰拳', subItemName = '亚洲面孔', supplierId = 's'): Project => ({ id, userId: 'u', name, normalizedName: name, subItemName, normalizedSubItemName: subItemName, supplierId, supplierName: supplierId === 's' ? '示例旅行社' : '另一供货商', defaultAgentPriceThb: 650, defaultCostThb: 620, syncStatus: 'synced', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' })
 const projects = [project('a'), project('b', '泰拳', '欧美面孔'), project('c', '药品', '果冻（女）', 'other')]
@@ -30,5 +31,18 @@ describe('searchable and account-scoped recent projects', () => {
   })
   it('ignores deleted records, missing projects, archived aliases and other accounts', () => {
     expect(recentProjectOptions(projects, [record('a', undefined, { deletedAt: 'now' }), record('b', undefined, { userId: 'other' }), record(null), record('removed')])).toEqual([])
+  })
+})
+
+describe('project archive visibility', () => {
+  it('hides inactive options from new entries and recents, but keeps existing project id editable', () => {
+    const inactive = { ...projects[0], isArchived: true }
+    const legacy = project('legacy', '叫车测试')
+    const catalogue = [inactive, ...projects.slice(1), legacy]
+    expect(selectableCatalogue(catalogue).map(row => row.id)).toEqual(['b', 'c'])
+    expect(selectableCatalogue(catalogue, 'a').map(row => row.id)).toEqual(['a', 'b', 'c'])
+    expect(recentProjectOptions(catalogue, [record('a'), record('legacy'), record('b')]).map(row => row.id)).toEqual(['b'])
+    expect(isProjectArchived({ ...legacy, isArchived: false })).toBe(false)
+    expect(isProjectArchived(project('ordinary', '长期未用'))).toBe(false)
   })
 })

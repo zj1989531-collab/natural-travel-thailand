@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { createLedgerBackup, downloadLedgerBackup, exportTicketsToXlsx } from './lib/export'
 import { createId, formatDate, formatNumber, formatThb, getBangkokDate, getBangkokTime, isValidIssueTime, isValidPersonCount } from './lib/format'
@@ -27,7 +27,8 @@ import './components/ticket-entry.css'
 import { SaveWarning } from './components/SaveWarning'
 import { projectPriceWarnings, ticketWarnings, validateDraftAmounts } from './lib/entry-warnings'
 import { isCarnivalProject, isKohLarnDayTripProject, resolveProjectRules, ticketSettlementMode } from './lib/project-rules'
-import { filterProjects } from './lib/project-search'
+import { filterProjects, recentProjectOptions } from './lib/project-search'
+import { isProjectArchived, selectableCatalogue } from './lib/project-archive'
 import { matchesTicketSearch, type TicketDateRange } from './lib/ticket-search'
 import { quantityLabels } from './lib/quantity'
 import { ticketDisplay } from './lib/project-labels'
@@ -122,10 +123,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   const moreSettingsRef = useRef<HTMLDetailsElement>(null)
   const timeInputRef = useRef<HTMLInputElement>(null)
   const medicineMode = !ticket && (pendingMedicineSave || isMedicineProject({ name: form.projectName, quantityUnit: 'item', entryMode: 'standard' }) && projects.some(isMedicineProject))
-  // Hide only the identified test projects from new-entry selection. Existing
-  // tickets still retain their project so historical editing stays available.
-  const hiddenTestProjects = new Set(['叫车测试', '包船规则测试', '人数计价测试'])
-  const selectableProjects = (projectOptions ?? projects).filter(project => !hiddenTestProjects.has(project.name.trim()) || project.id === ticket?.projectId)
+  const selectableProjects = selectableCatalogue(projectOptions ?? projects, ticket?.projectId)
   const independentLedgerProject = isIndependentLedgerProject(form.projectName)
 
   const applyFilledForm = (next: TicketInput) => {
@@ -297,11 +295,11 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
           <label>客户姓名 <span className="muted">（可选）</span><input value={form.guestName ?? ''} maxLength={100} onChange={event => update('guestName', event.target.value)} /></label>
           {!medicineMode && <PersonCountField quantityUnit={form.quantityUnit} value={form.personCount} allowUnknown={Boolean(ticket && ticket.personCount == null && !perPerson)} multiplyAmounts={perPerson} onChange={(value) => update('personCount', value)} />}
           {ticket && !perPerson && <p className="sheet-copy">旧记录保留原总额；如切换为按{countLabel}计算，请先核对并填写{single}金额。</p>}
-          <ProjectPicker projects={selectableProjects} form={form}
+          <ProjectPicker projects={selectableProjects} recent={ticket ? [] : recentProjectOptions(selectableProjects, knownTickets)} form={form}
             selectedOptionIds={medicineMode ? medicineLines.map(line => line.projectId) : []}
             renderOptions={medicineMode ? choices => <MedicineItemsField projects={choices} lines={medicineLines} disabled={saving || filling || pendingMedicineSave} onChange={lines => { if (saveLock.current || fillLock.current || pendingMedicineSave) return; setMedicineLines(lines); setWarning(null); setError('') }} /> : undefined}
-            onName={name => selectProject(current => chooseProject(current, projects, name))}
-            onOption={(id, name) => selectProject(current => chooseProjectOption({ ...current, projectName: name ?? current.projectName }, projects, id))} />
+            onName={name => selectProject(current => chooseProject(current, selectableProjects, name))}
+            onOption={(id, name) => selectProject(current => chooseProjectOption({ ...current, projectName: name ?? current.projectName }, selectableProjects, id))} />
           {!medicineMode && (manualSupplier ? <label>供货商<select value={form.supplierName} onChange={event => update('supplierName', event.target.value)} required><option value="">请自行选择供货商</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}</select></label> : form.supplierName && <p className="sheet-copy">供货商：{form.supplierName}（自动带入）</p>)}
           {!medicineMode && (manualCostPrice ? <p className="sheet-copy">成本不预设，请填写本次{perPerson ? single : '整单'}成本{manualAgentPrice ? '及代理售价' : '；售价已自动带入'}。</p> : manualAgentPrice && <p className="sheet-copy">售价不预设，请填写本次{perPerson ? single : '整单'}售价；成本已自动带入。</p>)}
           {!medicineMode && independentLedgerProject && form.projectId && <p className="sheet-copy">{isShow79Project(form.projectName) ? '79秀独立记账；请前往79秀页面查看分账。' : `${form.projectName}独立记账。`}不计入主账本日报、月报、年报及排行。</p>}
@@ -353,12 +351,13 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   )
 }
 
-export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject, onUpdateProject, onBackup, onClose }: {
+export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject, onUpdateProject, onSetArchived, onBackup, onClose }: {
   suppliers: Supplier[]
   projects: Project[]
   onAddSupplier: (name: string) => Promise<void>
   onAddProject: (input: ProjectInput) => Promise<void>
   onUpdateProject: (id: string, input: ProjectPricesInput) => Promise<void>
+  onSetArchived: (id: string, archived: boolean) => Promise<void>
   onBackup: () => Promise<void>
   onClose: () => void
 }) {
@@ -380,14 +379,23 @@ export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const projectFormRef = useRef<HTMLFormElement>(null)
   const [error, setError] = useState('')
-  const [saving, setSaving] = useState<'supplier' | 'project' | null>(null)
+  const [saving, setSaving] = useState<'supplier' | 'project' | 'archive' | null>(null)
   const supplierBusy = useRef(false)
   supplierBusy.current = saving !== null
   const requestClose = () => { if (!supplierBusy.current && !projectSaveLock.current) onClose() }
   const dialogRef = useDialog(requestClose)
   const [priceQuery, setPriceQuery] = useState('')
   const [priceSupplierId, setPriceSupplierId] = useState('')
-  const filteredProjects = filterProjects(projects, priceQuery, priceSupplierId)
+  const [showArchived, setShowArchived] = useState(false)
+  const filteredProjects = filterProjects(projects, priceQuery, priceSupplierId).filter(project => isProjectArchived(project) === showArchived)
+  const changeArchive = async (project: Project) => {
+    if (supplierBusy.current || projectSaveLock.current) return
+    supplierBusy.current = true
+    setSaving('archive'); setError('')
+    try { await onSetArchived(project.id, !isProjectArchived(project)) }
+    catch (error) { setError(error instanceof Error ? error.message : '项目状态未更新，请重试。') }
+    finally { supplierBusy.current = false; setSaving(null) }
+  }
   const projectRules = resolveProjectRules({ name: projectName, subItemName, entryMode, quantityUnit, defaultAmountBasis, settlementMode })
 
   useEffect(() => { setPriceWarning(null) }, [projectSupplierId, projectName, subItemName, entryMode, quantityUnit, defaultAmountBasis, settlementMode, cost, agentPrice, manualAgentPrice, manualCostPrice, manualSupplier])
@@ -522,9 +530,11 @@ export function SupplierSheet({ suppliers, projects, onAddSupplier, onAddProject
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <section className="supplier-list" aria-label="已录入的价格表">
-          <div className="supplier-list-heading"><span>已录入子项</span><strong>{priceQuery || priceSupplierId ? `${filteredProjects.length} / ${projects.length}` : projects.length}</strong></div>
+          <div className="supplier-list-heading"><span>{showArchived ? '已停用子项' : '启用中的子项'}</span><strong>{filteredProjects.length}</strong></div>
+          <div role="group" aria-label="项目状态"><button className="text-action" type="button" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>启用中</button><button className="text-action" type="button" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>已停用</button></div>
+          <p className="sheet-copy">停用只影响新录入，已有订单、退款和报表不变。</p>
           <div className="price-filters" role="region" aria-label="价格表筛选"><label>搜索价格表<input type="search" placeholder="项目、套餐或供货商" value={priceQuery} onChange={event => setPriceQuery(event.target.value)} /></label><label>筛选供货商<select value={priceSupplierId} onChange={event => setPriceSupplierId(event.target.value)}><option value="">全部供货商</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>{(priceQuery || priceSupplierId) && <button className="text-action" type="button" onClick={() => { setPriceQuery(''); setPriceSupplierId('') }}>清除筛选</button>}</div>
-          {filteredProjects.length === 0 ? <p className="supplier-empty">{projects.length ? '没有匹配的项目子项，请调整或清除筛选。' : '还没有项目子项，请先添加一个。'}</p> : filteredProjects.map((project) => <div className="project-row" key={project.id}><div><strong>{project.name}{project.subItemName ? ` · ${project.subItemName}` : ' · 不分套餐'}</strong><span>{project.manualSupplier ? '供货商：出票时选择' : project.supplierName}</span><span>{resolveProjectRules(project).defaultAmountBasis === 'total' ? '整单总额' : project.quantityUnit === 'item' ? '按件' : '按人'} · {resolveProjectRules(project).settlementMode === 'monthly' ? '月结' : '日结'}</span></div><div>{project.entryMode === 'profit_only' ? <strong>仅录利润 · 月结</strong> : <><span>成本 {project.manualCostPrice ? '手动填写' : formatThb(project.defaultCostThb)}</span><strong>售价 {project.manualAgentPrice ? '手动填写' : formatThb(project.defaultAgentPriceThb)}</strong></>}<button className="edit-price-button" type="button" disabled={saving !== null} aria-label={`编辑价格：${project.name} / ${project.subItemName || '不分套餐'} / ${project.supplierName}`} onClick={() => editProject(project)}>编辑设置</button></div></div>)}
+          {filteredProjects.length === 0 ? <p className="supplier-empty">{priceQuery || priceSupplierId ? '没有匹配的项目子项，请调整或清除筛选。' : showArchived ? '暂无停用项目。' : '暂无启用项目，可添加或恢复已停用的项目。'}</p> : filteredProjects.map((project) => <div className="project-row" key={project.id}><div><strong>{project.name}{project.subItemName ? ` · ${project.subItemName}` : ' · 不分套餐'}</strong><span>{project.manualSupplier ? '供货商：出票时选择' : project.supplierName}</span><span>{resolveProjectRules(project).defaultAmountBasis === 'total' ? '整单总额' : project.quantityUnit === 'item' ? '按件' : '按人'} · {resolveProjectRules(project).settlementMode === 'monthly' ? '月结' : '日结'}</span></div><div>{project.entryMode === 'profit_only' ? <strong>仅录利润 · 月结</strong> : <><span>成本 {project.manualCostPrice ? '手动填写' : formatThb(project.defaultCostThb)}</span><strong>售价 {project.manualAgentPrice ? '手动填写' : formatThb(project.defaultAgentPriceThb)}</strong></>}<button className="edit-price-button" type="button" disabled={saving !== null} aria-label={`编辑价格：${project.name} / ${project.subItemName || '不分套餐'} / ${project.supplierName}`} onClick={() => editProject(project)}>编辑设置</button><button className="text-action" type="button" disabled={saving !== null} aria-label={`${showArchived ? '恢复' : '停用'}：${project.name} / ${project.subItemName || '不分套餐'}`} onClick={() => void changeArchive(project)}>{showArchived ? '恢复' : '停用'}</button></div></div>)}
         </section>
       </section>
     </div>
@@ -628,7 +638,9 @@ export default function App() {
   const [syncRetryNeeded, setSyncRetryNeeded] = useState(false)
   const [toast, setToast] = useState('')
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
-  const [updateReady, setUpdateReady] = useState(() => typeof document !== 'undefined' && document.documentElement.dataset.ticketProfitLedgerUpdateReady === 'true')
+  const [updateRevision, setUpdateRevision] = useState(() => typeof document !== 'undefined' && document.documentElement.dataset.ticketProfitLedgerUpdateReady === 'true' ? 1 : 0)
+  const updateReady = updateRevision > 0
+  const updateSafetyRef = useRef(false)
   const [dateFilter, setDateFilter] = useState('')
   const [recordDateRange, setRecordDateRange] = useState<TicketDateRange>('all')
   const [supplierFilter, setSupplierFilter] = useState('')
@@ -642,7 +654,6 @@ export default function App() {
   const syncAbortRef = useRef<AbortController | null>(null)
   const syncRunnerRef = useRef<() => Promise<void>>(async () => undefined)
   const syncQueueRef = useRef<SyncQueue | null>(null)
-  const postSaveReloadRef = useRef<number | undefined>(undefined)
   syncQueueRef.current ??= createSyncQueue(() => syncRunnerRef.current())
   const unsyncedCount = useMemo(() => [...tickets, ...suppliers, ...projects, ...show79Settlements, ...tickets.flatMap((ticket) => ticket.refunds ?? [])].filter((record) => record.syncStatus !== 'synced').length, [tickets, suppliers, projects, show79Settlements])
 
@@ -686,16 +697,6 @@ export default function App() {
   }
 
   const synchronise = useCallback(() => syncQueueRef.current!.request(), [])
-
-  // A successful write is already durable in IndexedDB.  Start its cloud
-  // replay, then reload so every form and report is rebuilt from that saved
-  // state.  This intentionally also applies while offline: the pending row
-  // remains queued and the next app start will resume synchronization.
-  const reloadAfterRecordSave = useCallback(() => {
-    void synchronise()
-    window.clearTimeout(postSaveReloadRef.current)
-    postSaveReloadRef.current = window.setTimeout(() => window.location.reload(), 350)
-  }, [synchronise])
 
   useEffect(() => {
     let alive = true
@@ -849,20 +850,24 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const receiveUpdateReady = () => setUpdateReady(true)
+    const receiveUpdateReady = () => setUpdateRevision(revision => revision + 1)
     window.addEventListener('ticket-profit-ledger:update-ready', receiveUpdateReady)
     return () => window.removeEventListener('ticket-profit-ledger:update-ready', receiveUpdateReady)
   }, [])
 
-  // Data changes already synchronise in the background. Draft-only form state
-  // is intentionally disposable, so a downloaded version applies as soon as
-  // no cloud sync is in flight.
-  const canAutoApplyUpdate = canAutoApplyAppUpdate({ syncing })
+  // Embedded financial forms can hold drafts, previews and retry IDs. Keep
+  // the current page alive until the user safely leaves that workflow.
+  const protectedView = Boolean(monthlyChannel) || view === 'reports'
+  const workOpen = formOpen || supplierSheetOpen || loginOpen || conflictsOpen || protectedView
+  const canAutoApplyUpdate = canAutoApplyAppUpdate({ syncing, workOpen })
+  useLayoutEffect(() => { updateSafetyRef.current = canAutoApplyUpdate }, [canAutoApplyUpdate])
   useEffect(() => {
     if (!updateReady || !canAutoApplyUpdate) return
-    const timer = window.setTimeout(() => window.dispatchEvent(new Event('ticket-profit-ledger:apply-update')), 800)
+    const timer = window.setTimeout(() => {
+      if (updateSafetyRef.current && !syncAbortRef.current) window.dispatchEvent(new Event('ticket-profit-ledger:apply-update'))
+    }, 800)
     return () => window.clearTimeout(timer)
-  }, [updateReady, canAutoApplyUpdate])
+  }, [updateReady, updateRevision, canAutoApplyUpdate])
 
   useEffect(() => {
     if (!toast) return
@@ -974,7 +979,7 @@ export default function App() {
     setToast(!refreshed ? '订单已保存；页面刷新未完成，请同步核对，无需再次保存。' : isIndependentLedgerProject(saved.projectName) ? `${saved.projectName}订单已保存，独立计算，不计入主账本报表。` : ticketSettlementMode(saved) === 'monthly'
       ? '月结记录已保存，计入所属月报、年报，不计入每日统计。'
       : selectedTicket ? '记录已更新，统计已重新计算。' : '出票记录已保存，统计已更新。')
-    reloadAfterRecordSave()
+    void synchronise()
   }
 
   const saveMedicine = async (entries: MedicineTicketEntry[]) => {
@@ -989,7 +994,7 @@ export default function App() {
     if (epoch !== accountEpochRef.current) return
     setFormOpen(false)
     setToast(refreshed ? `${saved.length} 项药品明细已保存，数量和利润已分别统计。` : '药品明细已全部保存；页面刷新未完成，请同步核对，无需再次保存。')
-    reloadAfterRecordSave()
+    void synchronise()
   }
 
   const saveShow79 = async (input: TicketInput, existing?: TicketRecord, operationId?: string): Promise<TicketRecord> => {
@@ -1014,7 +1019,7 @@ export default function App() {
     try { await refresh() }
     catch { if (epoch === accountEpochRef.current) setToast(`${kind === 'show69' ? '69秀' : '泰拳'}记录已保存；页面刷新未完成，请同步核对，无需再次保存。`) }
     if (epoch !== accountEpochRef.current) throw new Error('账号已切换，请重新打开当前账本。')
-    reloadAfterRecordSave()
+    void synchronise()
     return saved
   }
   const saveShow69 = (input: Show69RecordInput, existing?: TicketRecord, operationId?: string) => saveIndependentRecord('show69', input, existing, operationId)
@@ -1037,7 +1042,7 @@ export default function App() {
     try { await refresh() }
     catch { if (epoch === accountEpochRef.current) setToast(`${kind === 'kohlarn' ? '格兰岛一日游' : '东方嘉年华'}月结记录已保存；页面刷新未完成，请同步核对，无需再次保存。`) }
     if (epoch !== accountEpochRef.current) throw new Error('账号已切换，请重新打开当前账本。')
-    reloadAfterRecordSave()
+    void synchronise()
     return saved
   }
   const saveKohLarn = (input: Show69RecordInput, existing?: TicketRecord, operationId?: string, snapshot?: TicketInput) => saveIndependentMonthlyRecord('kohlarn', input, existing, operationId, snapshot)
@@ -1062,7 +1067,7 @@ export default function App() {
     try { await refresh() }
     catch { if (epoch === accountEpochRef.current) setToast('格兰岛套餐订单已保存；页面刷新未完成，请同步核对，无需再次保存。') }
     if (epoch !== accountEpochRef.current) throw new Error('账号已切换，请重新打开当前账本。')
-    reloadAfterRecordSave()
+    void synchronise()
     return saved[0]
   }
   const saveCarnival = (input: Show69RecordInput, existing?: TicketRecord, operationId?: string, snapshot?: TicketInput) => saveIndependentMonthlyRecord('carnival', input, existing, operationId, snapshot)
@@ -1080,7 +1085,7 @@ export default function App() {
     try { await refresh() } catch { refreshed = false }
     if (epoch !== accountEpochRef.current) return
     setToast(refreshed ? '分账登记已保存；此操作只记录已发生的付款，不会转账。' : '分账已确认登记；页面刷新未完成，请同步核对，无需再次登记或付款。')
-    reloadAfterRecordSave()
+    void synchronise()
   }
 
   const addSupplier = async (name: string) => {
@@ -1104,6 +1109,16 @@ export default function App() {
     await ledgerRepository.updateProjectPrices(id, input)
     await refresh()
     setToast('项目价格已修改，已有出票记录保持原金额。')
+    void synchronise()
+  }
+
+  const setProjectArchived = async (id: string, archived: boolean) => {
+    requireCloudLogin()
+    const epoch = accountEpochRef.current
+    const saved = await ledgerRepository.setProjectArchived(id, archived)
+    if (epoch !== accountEpochRef.current) return
+    setProjects(current => current.map(row => row.id === saved.id ? saved : row))
+    setToast(archived ? '项目已停用，历史订单保持不变。' : '项目已恢复，可用于新增订单。')
     void synchronise()
   }
 
@@ -1191,7 +1206,7 @@ export default function App() {
         </button>
       </header>
 
-      {updateReady && <section className="app-update-banner" role="status" aria-live="polite"><div><strong>新版本已准备好</strong><span>{canAutoApplyUpdate ? '正在自动应用更新…' : '云端同步完成后会自动更新；未保存填写会自动清理。'}</span></div></section>}
+      {updateReady && <section className="app-update-banner" role="status" aria-live="polite"><div><strong>新版本已准备好</strong><span>{canAutoApplyUpdate ? '正在自动应用更新…' : workOpen ? '暂不更新。请先保存或取消当前操作；账本内的表单请处理完再返回首页。' : '云端同步完成后会自动更新。'}</span></div></section>}
       {syncConflicts.length > 0 && <section className="sync-conflict-banner" aria-label="同步记录核对"><div><strong>{syncConflicts.some(row => !row.resolvedAt) ? `${syncConflicts.filter(row => !row.resolvedAt).length} 条同步记录待核对` : '同步核对历史'}</strong><p>本机修改副本已保留，可查看差异后处理。</p></div><button type="button" className="secondary-button" onClick={() => setConflictsOpen(true)}>查看记录</button></section>}
 
       <div className="page-content">
@@ -1217,6 +1232,7 @@ export default function App() {
           <SummaryPanel title="今日概览" subtitle="TODAY" tickets={ticketsForDailyStats(tickets, today)} note="按记录保存的结算方式统计；不含69秀、79秀、泰拳、格兰岛一日游、东方嘉年华独立记录及其他月结返佣项目。" />
           <SummaryPanel title="本月月报" subtitle={`${monthRange.start} — ${monthRange.end}`} tickets={ticketsInMonth(tickets, month)} note="按出票日期统计每月1日至月底，包含其他月结返佣；不含69秀、79秀、泰拳、格兰岛一日游、东方嘉年华独立记录。" />
           <section className="dashboard-actions" aria-label="首页快捷操作">
+            {financialAccountId && ledgerAccess?.canWrite !== false && <button className="secondary-button full-width" type="button" onClick={() => setConflictsOpen(true)}>同步冲突备份与预览</button>}
             <button className="secondary-button full-width" type="button" onClick={() => setView('reports')}>查看完整报表、年度统计与导出</button>
           </section>
 
@@ -1265,9 +1281,9 @@ export default function App() {
       <BottomNavigation view={monthlyView ? 'monthly' : view === 'records' || view === 'reports' ? view : 'dashboard'} onViewChange={next => { setShow69Draft(undefined); setShow79Draft(undefined); setBoxingDraft(undefined); setMonthlyStandardDraft(undefined); setView(next) }} onAdd={() => view === 'show69' ? openShow69() : view === 'boxing' ? openBoxing() : view === 'kohlarn' ? openMonthlyStandard('kohlarn') : view === 'carnival' ? openMonthlyStandard('carnival') : openNewForm()} />
 
       {formOpen && <TicketForm ticket={selectedTicket} projects={projects} projectOptions={monthlyFormProjects} suppliers={suppliers} knownTickets={tickets} cloudLoginRequired={cloudConfigured && !user} onCancel={() => setFormOpen(false)} onManageSuppliers={() => { setFormOpen(false); setSupplierSheetOpen(true) }} onSave={saveTicket} onSaveMedicine={saveMedicine} onShow69={openShow69} onShow79={openShow79} onBoxing={openBoxing} onKohLarn={input => openMonthlyStandard('kohlarn', input)} onCarnival={input => openMonthlyStandard('carnival', input)} />}
-      {supplierSheetOpen && <SupplierSheet suppliers={suppliers} projects={projects} onAddSupplier={addSupplier} onAddProject={addProject} onUpdateProject={updateProject} onBackup={backupAllData} onClose={() => setSupplierSheetOpen(false)} />}
+      {supplierSheetOpen && <SupplierSheet suppliers={suppliers} projects={projects} onAddSupplier={addSupplier} onAddProject={addProject} onUpdateProject={updateProject} onSetArchived={setProjectArchived} onBackup={backupAllData} onClose={() => setSupplierSheetOpen(false)} />}
       {loginOpen && <LoginSheet onClose={() => setLoginOpen(false)} onSent={setToast} />}
-      {conflictsOpen && <SyncConflictPanel records={syncConflicts} onClose={() => setConflictsOpen(false)} onResolve={resolveSyncConflict} />}
+      {conflictsOpen && <SyncConflictPanel accountId={ledgerAccess?.canWrite === false ? undefined : financialAccountId} records={syncConflicts} onClose={() => setConflictsOpen(false)} onResolve={resolveSyncConflict} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
   )

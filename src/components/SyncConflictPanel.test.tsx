@@ -1,3 +1,4 @@
+import { createSyncConflictBackup, parseSyncConflictBackup } from '../lib/sync-conflict-backup'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { Project, RefundRecord, Supplier, TicketRecord } from '../types'
@@ -92,5 +93,35 @@ describe('sync conflict comparison panel', () => {
     expect(text).toContain('备注：本机备注')
     expect(text).not.toContain('云端备注')
     expect(text).not.toContain('Aditya')
+  })
+})
+
+describe('sync conflict backup', () => {
+  const fields = (row: SyncConflictRecord) => syncConflictSnapshotFields(row.localRecord)
+  const savedAt = '2026-12-17T01:00:00Z'
+  it('round-trips unresolved local fields without other owners, resolved copies or remote data', () => {
+    const other = { ...conflict, id: 'other-conflict', userId: 'owner-b', localRecord: { ...ticket, userId: 'owner-b', guestName: '另外账号' } }
+    const mismatch = { ...conflict, id: 'mismatched-owner', localRecord: { ...ticket, userId: 'owner-b', guestName: '不匹配内容' } }
+    const history = { ...conflict, id: 'reviewed', localRecord: { ...ticket, guestName: '已处理内容' }, resolvedAt: savedAt }
+    const backup = createSyncConflictBackup([conflict, other, mismatch, history], ticket.userId, fields, savedAt)
+    expect(backup.rows).toHaveLength(1)
+    const json = JSON.stringify(backup)
+    for (const privateField of ['另外账号', '不匹配内容', '已处理内容', '云端备注', 'Aditya']) expect(json).not.toContain(privateField)
+    expect(parseSyncConflictBackup(json, ticket.userId)).toEqual(backup)
+    expect(() => parseSyncConflictBackup(json, 'owner-b')).toThrow('账号')
+  })
+  it('rejects malformed formats/rows and does not copy inconsistent refund totals', () => {
+    const badRefund = { ...refund, userId: 'owner-b' }
+    const backup = createSyncConflictBackup([{ ...conflict, localRecord: { ...ticket, refunds: [badRefund] } }], ticket.userId, fields, savedAt)
+    expect(Object.fromEntries(backup.rows[0].fields)['退票状态']).toBe('未附退票明细，待核对')
+    expect(() => parseSyncConflictBackup('not-json', ticket.userId)).toThrow('有效的同步冲突备份')
+    expect(() => parseSyncConflictBackup(JSON.stringify({ ...backup, rows: [{ ...backup.rows[0], fields: [['bad', {}]] }] }), ticket.userId)).toThrow('有效的同步冲突备份')
+    expect(() => parseSyncConflictBackup(JSON.stringify({ ...backup, version: 2 }), ticket.userId)).toThrow('有效的同步冲突备份')
+  })
+  it('exposes read-only preview even on a device without conflicts', () => {
+    const html = renderToStaticMarkup(<SyncConflictPanel accountId={ticket.userId} records={[]} onClose={() => {}} onResolve={async () => {}} />)
+    expect(html).toContain('预览备份文件')
+    expect(html).toContain('不导入、不改账、不上传')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>导出待核对副本/)
   })
 })

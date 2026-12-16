@@ -1,8 +1,8 @@
 export interface AppUpdateSafety {
   syncing: boolean
+  workOpen: boolean
 }
 
-// Saved offline records are durable in IndexedDB and continue their normal
-// automatic cloud replay after reload. Draft-only form state is intentionally
-// disposable, but an in-flight cloud sync must finish before reloading.
-export const canAutoApplyAppUpdate = ({ syncing }: AppUpdateSafety) => !syncing
+// Saved offline records are already durable. Open forms and pending reports
+// can still hold in-memory work, and an active sync must finish first.
+export const canAutoApplyAppUpdate = ({ syncing, workOpen }: AppUpdateSafety) => !syncing && !workOpen
