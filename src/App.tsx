@@ -326,7 +326,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
               时间（曼谷 UTC+7）
               <input ref={timeInputRef} type="time" step="60" value={form.issueTime ?? ''} onChange={(event) => update('issueTime', event.target.value)} required={!ticket || Boolean(ticket.issueTime)} />
             </label>
-            {!medicineMode && <label>
+            {!batchProjectMode && <label>
               计价方式
               <select value={form.amountBasis} onChange={(event) => update('amountBasis', event.target.value as AmountBasis)}>
                 <option value="per_person">按{countLabel}计算（{single}金额 × {countLabel}）</option>
