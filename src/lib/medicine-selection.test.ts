@@ -89,7 +89,24 @@ describe('independent medicine selections', () => {
     expect(() => buildMedicineTicketInputs(common, [fullMale, createMedicineLine(female)], [male, female])).toThrow('售价')
     expect(() => buildMedicineTicketInputs(common, [fullMale], [])).toThrow('移除')
     expect(() => buildMedicineTicketInputs(common, [fullMale], [{ ...male, mergedIntoId: 'other' }])).toThrow('移除')
-    expect(() => createMedicineLine({ ...male, quantityUnit: 'person' })).toThrow('药品')
+    expect(createMedicineLine({ ...male, quantityUnit: 'person' })).toMatchObject({ projectId: male.id, personCount: 1 })
     expect(summariseMedicineLines([fullMale], []).complete).toBe(false)
   })
+  it('builds adult and child tickets together as one shared form submission', () => {
+    const adult = project('adult-2027', '成人', { name: '2027黑珍珠跨年游船', quantityUnit: 'person', defaultCostThb: 0 })
+    const child = project('child-2027', '儿童', { name: '2027黑珍珠跨年游船', quantityUnit: 'person', defaultCostThb: 0 })
+    const entries = buildMedicineTicketInputs(
+      { ...common, projectName: '2027黑珍珠跨年游船' },
+      [
+        { ...createMedicineLine(adult), personCount: 2, agentPriceThb: 320, costThb: 0 },
+        { ...createMedicineLine(child), personCount: 1, agentPriceThb: 220, costThb: 0 }
+      ],
+      [adult, child]
+    )
+    expect(entries.map(entry => [entry.subItemName, entry.quantityUnit, entry.personCount, entry.agentPriceThb])).toEqual([
+      ['成人', 'person', 2, 320], ['儿童', 'person', 1, 220]
+    ])
+    expect(entries.every(entry => entry.issueDate === common.issueDate && entry.issueTime === common.issueTime && entry.guestName === common.guestName)).toBe(true)
+  })
+
 })
