@@ -220,7 +220,7 @@ async function ticketsWithCurrentRefunds(tickets: TicketRecord[], owner: LedgerO
 }
 
 // Prepare every selected subitem before the atomic local batch write.
-function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, supplier: Supplier, owner: LedgerOwnerContext): TicketRecord {
+function stageProjectBundleTicket(entry: MedicineTicketEntry, project: Project, supplier: Supplier, owner: LedgerOwnerContext): TicketRecord {
   const input = entry.input
   if (isProjectArchived(project) || project.userId !== owner.userId || supplier.userId !== owner.userId || supplier.id !== project.supplierId) throw new Error('请选择当前账号已启用的项目子项。')
   if (typeof input.supplierName !== 'string' || normalizeSupplier(input.supplierName) !== normalizeSupplier(supplier.name) || typeof input.projectName !== 'string' || cleanProjectLabel(input.projectName) !== cleanProjectLabel(project.name) || typeof input.subItemName !== 'string' || cleanProjectLabel(input.subItemName) !== cleanProjectLabel(project.subItemName)) throw new Error('项目子项或供货商已变化，请重新选择后保存。')
@@ -248,6 +248,12 @@ function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, suppl
   const totals = getTicketAmounts(ticket)
   validateAmountPrecision([totals.agentPriceThb, totals.costThb, Math.abs(totals.profitThb)])
   return ticket
+}
+
+function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, supplier: Supplier, owner: LedgerOwnerContext): TicketRecord {
+  if (project.userId !== owner.userId) throw new Error('当前账号无法保存其他账号的药品套餐。')
+  if (!isMedicineProject(project)) throw new Error('请选择当前账号已录入的药品商品套餐。')
+  return stageProjectBundleTicket(entry, project, supplier, owner)
 }
 
 type CloudSupplier = {
@@ -1116,6 +1122,29 @@ export const ledgerRepository = {
       const supplier = project && suppliers.find(row => row.id === project.supplierId && row.userId === owner.userId)
       if (!project || !supplier) throw new Error('请选择当前账号已录入的药品商品套餐。')
       return { ticket: stageMedicineTicket(entry, project, supplier, owner), fingerprint: fingerprints[index], projectUpdatedAt: project.updatedAt, supplierUpdatedAt: supplier.updatedAt }
+    })
+    return ticketsWithCurrentRefunds(await db.putMedicineTicketsOnce(prepared, owner), owner)
+  },
+
+
+  async createProjectBundleTickets(entries: MedicineTicketEntry[]): Promise<TicketRecord[]> {
+    const owner = (await ownerContext(true))!
+    validateMedicineBatchShape(entries)
+    const fingerprints = entries.map(entry => ticketCreateFingerprint(entry.input))
+    const receipts = await Promise.all(entries.map(entry => db.getTicketCreateOperation(entry.operationId, owner)))
+    assertCurrent(owner)
+    for (let index = 0; index < entries.length; index++) if (receipts[index] && receipts[index]!.receipt.fingerprint !== fingerprints[index]) throw new Error('这批项目子项有提交编号已保存过不同内容，请重新打开新增记录。')
+    if (receipts.every(Boolean)) return ticketsWithCurrentRefunds(receipts.map(receipt => receipt!.ticket), owner)
+
+    const [projects, suppliers] = await Promise.all([db.getProjects(), db.getSuppliers()])
+    assertCurrent(owner)
+    const prepared = entries.map((entry, index) => {
+      const accepted = receipts[index]
+      if (accepted) return { ticket: accepted.ticket, fingerprint: fingerprints[index] }
+      const project = projects.find(row => row.id === entry.input.projectId && row.userId === owner.userId)
+      const supplier = project && suppliers.find(row => row.id === project.supplierId && row.userId === owner.userId)
+      if (!project || !supplier) throw new Error('请选择当前账号已录入的项目子项。')
+      return { ticket: stageProjectBundleTicket(entry, project, supplier, owner), fingerprint: fingerprints[index], projectUpdatedAt: project.updatedAt, supplierUpdatedAt: supplier.updatedAt }
     })
     return ticketsWithCurrentRefunds(await db.putMedicineTicketsOnce(prepared, owner), owner)
   },
