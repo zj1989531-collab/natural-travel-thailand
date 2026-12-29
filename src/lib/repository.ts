@@ -236,7 +236,7 @@ function stageProjectBundleTicket(entry: MedicineTicketEntry, project: Project, 
   validateAmountPrecision([input.agentPriceThb, input.costThb])
   const timestamp = nextModifiedAt(project.updatedAt, supplier.updatedAt)
   const ticket: TicketRecord = {
-    id: entry.operationId, orderGroupId: input.orderGroupId ?? null, userId: owner.userId, guestName: input.guestName?.trim() ?? '',
+    id: entry.operationId, ...(input.orderGroupId ? { orderGroupId: input.orderGroupId } : {}), userId: owner.userId, guestName: input.guestName?.trim() ?? '',
     issueDate: input.issueDate, issueTime: input.issueTime, personCount: input.personCount,
     supplierId: supplier.id, supplierName: supplier.name, projectId: project.id,
     projectName: cleanProjectLabel(project.name), subItemName: cleanProjectLabel(project.subItemName),
@@ -406,7 +406,7 @@ const toCloudProject = (project: Project) => ({
 })
 
 const toLocalTicket = (ticket: CloudTicket): TicketRecord => ({
-  orderGroupId: ticket.order_group_id ?? null,
+  ...(ticket.order_group_id ? { orderGroupId: ticket.order_group_id } : {}),
   guestName: ticket.guest_name ?? '',
   settlementMode: ticket.settlement_mode ?? undefined,
   quantityUnit: ticket.quantity_unit ?? 'person',
@@ -433,7 +433,7 @@ const toLocalTicket = (ticket: CloudTicket): TicketRecord => ({
 })
 
 const toCloudTicket = (ticket: TicketRecord) => ({
-  order_group_id: ticket.orderGroupId ?? null,
+  ...(ticket.orderGroupId ? { order_group_id: ticket.orderGroupId } : {}),
   guest_name: ticket.guestName ?? '',
   settlement_mode: ticket.settlementMode ?? null,
   quantity_unit: ticket.quantityUnit ?? 'person',
@@ -1074,6 +1074,7 @@ export const ledgerRepository = {
       throw new Error('成本和代理售价必须是大于或等于0的金额。')
     }
 
+    const orderGroupId = input.orderGroupId ?? (existing?.projectId === project.id ? existing.orderGroupId : undefined)
     const ticket: TicketRecord = {
       guestName: input.guestName?.trim() ?? currentTicket?.guestName ?? existing?.guestName ?? '',
       settlementMode: existing?.projectId === project.id ? (currentTicket ?? existing).settlementMode : entryMode === 'profit_only' ? 'monthly' : input.settlementMode ?? resolveProjectRules(project).settlementMode,
@@ -1084,7 +1085,7 @@ export const ledgerRepository = {
       issueTime: input.issueTime || null,
       manualProfitThb: entryMode === 'profit_only' ? input.manualProfitThb : null,
       id: existing?.id ?? operationId ?? createId(),
-      orderGroupId: input.orderGroupId ?? (existing?.projectId === project.id ? existing.orderGroupId : null),
+      ...(orderGroupId ? { orderGroupId } : {}),
       userId,
       issueDate: input.issueDate,
       supplierId: nextSupplier.id,
