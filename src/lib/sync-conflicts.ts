@@ -101,6 +101,7 @@ export const makeSyncConflict = (
 
 /** Fingerprint what the user submitted, before mutable catalogue defaults are applied. */
 export const ticketCreateFingerprint = (input: TicketInput): string => stableJson({
+  orderGroupId: input.orderGroupId ?? null,
   guestName: input.guestName?.trim() ?? '',
   issueDate: input.issueDate.trim(),
   issueTime: normalizedTime(input.issueTime),
