@@ -1008,7 +1008,8 @@ export default function App() {
   const saveMedicine = async (entries: MedicineTicketEntry[]) => {
     requireCloudLogin()
     const epoch = accountEpochRef.current
-    const saved = await ledgerRepository.createMedicineTickets(entries)
+    const isMedicineBatch = entries.every(entry => projects.some(project => project.id === entry.input.projectId && isMedicineProject(project)))
+    const saved = await (isMedicineBatch ? ledgerRepository.createMedicineTickets(entries) : ledgerRepository.createProjectBundleTickets(entries))
     if (epoch !== accountEpochRef.current) return
     const ids = new Set(saved.map(row => row.id))
     setTickets(current => [...current.filter(row => !ids.has(row.id)), ...saved.map(ticketDisplay)])
