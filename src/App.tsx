@@ -186,7 +186,8 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
         const messages = checks.flatMap((check, index) => check.messages.map(message => `${inputs[index].subItemName || '项目子项'}：${message}`))
         const key = JSON.stringify(checks.map(check => check.key))
         if (messages.length && acknowledgedKey !== key) { setWarning({ messages, key }); return }
-        entries = inputs.map(input => ({ input, operationId: createId() }))
+        const orderGroupId = medicineMode ? null : createId()
+        entries = inputs.map(input => ({ input: { ...input, orderGroupId }, operationId: createId() }))
         medicineOperationRef.current = entries
       }
       setWarning(null); saveLock.current = true; setSaving(true)
