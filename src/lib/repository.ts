@@ -509,9 +509,17 @@ async function synchroniseTable<Local extends VersionedRecord, Cloud>(options: {
   // existing ticket.  A device clock can be ahead, so timestamp ordering alone
   // is not a safe reason to overwrite a row that changed after our pull.
   const needsCompareAndSwap = table === 'tickets' || table === 'suppliers' || table === 'projects'
-  const grouped = needsCompareAndSwap ? pending.filter(row => !remoteMap.has(row.id)) : pending
+  const bundles = new Map<string, Local[]>()
+  const grouped = needsCompareAndSwap ? pending.filter(row => {
+    if (remoteMap.has(row.id)) return false
+    const key = table === 'tickets' && (row as VersionedRecord & { orderGroupId?: string }).orderGroupId
+    if (!key) return true
+    bundles.set(key, [...(bundles.get(key) ?? []), row])
+    return false
+  }) : pending
   for (let offset = 0; offset < grouped.length; offset += 100) batches.push(grouped.slice(offset, offset + 100))
   if (needsCompareAndSwap) batches.push(...pending.filter(row => remoteMap.has(row.id)).map(row => [row]))
+  batches.push(...bundles.values())
   const uploadBatch = async (batch: Local[]) => {
     check()
     if (!needsCompareAndSwap) return client.from(table).upsert(batch.map(toCloud), { onConflict: 'id' }).abortSignal(signal)
@@ -544,6 +552,9 @@ async function synchroniseTable<Local extends VersionedRecord, Cloud>(options: {
       // A deterministic row rejection must not hold unrelated new orders hostage.
       // Network/auth errors remain pending for an ordinary retry.
       if (table !== 'tickets' || !/^(?:22|23|P0001)/.test(result.error.code ?? '')) throw Object.assign(new Error(result.error.message), { code: result.error.code })
+      if (batch.length > 1 && (batch[0] as VersionedRecord & { orderGroupId?: string }).orderGroupId) {
+        throw new Error('整单上传失败，明细已保留在本机，请重新同步。')
+      }
       for (const row of batch) {
         check()
         const individual = batch.length === 1 ? result : await uploadBatch([row])
@@ -1152,6 +1163,22 @@ export const ledgerRepository = {
       return { ticket: stageProjectBundleTicket(entry, project, supplier, owner), fingerprint: fingerprints[index], projectUpdatedAt: project.updatedAt, supplierUpdatedAt: supplier.updatedAt }
     })
     return ticketsWithCurrentRefunds(await db.putMedicineTicketsOnce(prepared, owner), owner)
+  },
+
+  async changeCruise(rows: TicketRecord[], remove: boolean) {
+    const owner = (await ownerContext(true))!
+    const client = getSupabase()
+    const g = rows[0]?.orderGroupId
+    if (!client || !navigator.onLine || !g || rows.some(r => r.orderGroupId !== g || r.userId !== owner.userId || r.syncStatus !== 'synced')) throw new Error('请联网并完成同步后再操作整单。')
+    for (const row of rows) {
+      if (!row.personCount || !isValidPersonCount(row.personCount)) throw new Error('请填写有效人数')
+      validateAmountPrecision([row.agentPriceThb, row.costThb])
+    }
+    assertCurrent(owner)
+    const {data,error} = await client.rpc('change_cruise_order', {g, lines: rows, remove_order: remove})
+    if (error) throw new Error(error.message)
+    assertCurrent(owner)
+    await db.mergeRemoteTickets((data as CloudTicket[]).map(toLocalTicket), owner)
   },
 
   async deleteTicket(ticket: TicketRecord): Promise<TicketRecord> {

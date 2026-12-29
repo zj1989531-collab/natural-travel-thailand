@@ -175,7 +175,7 @@ describe('formatted ledger reports', () => {
     const report = buildReport([adult, child], query())
     expect(report.counts).toEqual({ accountingRecordCount: 2, effectiveOrderCount: 1, refundedOrderCount: 0 })
     expect(report.summary).toEqual({ count: 1, agentPriceThb: 860, costThb: 520, profitThb: 340 })
-    expect(report.quantity).toMatchObject({ recordCount: 2, peopleCount: 3 })
+    expect(report.quantity).toMatchObject({ recordCount: 1, peopleCount: 3, days: [{ recordCount: 1, peopleCount: 3 }] })
   })
 
   it('uses consistent accounting, effective-order and refunded-order counts without changing financial totals', () => {

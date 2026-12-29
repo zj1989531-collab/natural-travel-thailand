@@ -91,6 +91,50 @@ const emptyForm = (): TicketInput => ({
   note: ''
 })
 
+function CruiseCard({ rows, save }: { rows: TicketRecord[]; save: (rows: TicketRecord[], remove: boolean) => Promise<void> }) {
+  const [draft, edit] = useState<TicketRecord[] | null>(null)
+  const [busy, lock] = useState(false)
+  const [error, fail] = useState('')
+  const items = draft ?? rows
+  const first = items[0]
+  const total = summarise(items)
+  const change = (patch: Partial<TicketRecord>, id?: string) => edit(items.map(r => !id || r.id === id ? {...r,...patch} : r))
+  const submit = async (remove: boolean) => {
+    if (busy) return
+    if (remove && !window.confirm('确认删除整单？' + first.projectName + ' · ' + (first.guestName || first.issueDate) + ' · ' + items.map(r => r.subItemName + r.personCount + '人').join('、'))) return
+    if (!remove && total.profitThb < 0 && !window.confirm('本单亏损，利润 ' + formatThb(total.profitThb) + '，确认保存？')) return
+    lock(true); fail('')
+    try { await save(items, remove); edit(null) }
+    catch (e) { fail(e instanceof Error ? e.message : '请同步后重试') }
+    finally { lock(false) }
+  }
+  return <article className="ticket-card">
+    <strong>{first.projectName} · {items.reduce((n,r) => n + (r.personCount ?? 0),0)} 人</strong>
+    <p>{first.issueDate} · {first.issueTime} · {first.supplierName} · {first.guestName || '未填写姓名'}</p>
+    {draft ? <form className="ticket-form" onSubmit={e => { e.preventDefault(); void submit(false) }}>
+      <fieldset className="form-fields" disabled={busy}>
+        <label>客户姓名<input maxLength={100} value={first.guestName ?? ''} onChange={e=>change({guestName:e.target.value})}/></label>
+        <label>出票日期<input required type="date" value={first.issueDate} onChange={e=>change({issueDate:e.target.value})}/></label>
+        <label>时间<input required type="time" value={first.issueTime ?? ''} onChange={e=>change({issueTime:e.target.value})}/></label>
+        {draft.map(r=><div key={r.id} className="medicine-line">
+          <strong>{r.subItemName}</strong>
+          {(['personCount','agentPriceThb','costThb'] as const).map((k,i)=><label key={k}>{r.subItemName}{['人数','单人售价','单人成本'][i]}
+            <input required type="number" min={i?0:1} step={i?0.01:1} value={Number.isFinite(r[k]) ? r[k] ?? '' : ''} onChange={e=>change({[k]:e.target.valueAsNumber}, r.id)}/>
+          </label>)}
+        </div>)}
+        <label>备注<input maxLength={300} value={first.note} onChange={e=>change({note:e.target.value})}/></label>
+        <div className="ticket-actions"><button type="button" onClick={()=>{edit(null);fail('')}}>取消</button><button type="submit">保存整单</button></div>
+      </fieldset>
+    </form> : <>
+      {rows.map(r=><p key={r.id}>{r.subItemName} {r.personCount} 人 · 单价 {formatThb(r.agentPriceThb)} · 单人成本 {formatThb(r.costThb)} · 利润 {formatThb(getProfit(r))}</p>)}
+      {first.note && <p>{first.note}</p>}
+      <div className="ticket-actions"><button disabled={busy} onClick={()=>edit(rows)}>编辑整单</button><button disabled={busy} className="danger-action" onClick={()=>void submit(true)}>删除整单</button></div>
+    </>}
+    {items.every(r=>Number.isFinite(r.agentPriceThb) && Number.isFinite(r.costThb) && Number.isInteger(r.personCount)) && <strong>售价 {formatThb(total.agentPriceThb)} · 成本 {formatThb(total.costThb)} · 利润 {formatThb(total.profitThb)}</strong>}
+    {error && <p role="alert">{error}</p>}
+  </article>
+}
+
 export function TicketForm({ ticket, projects, projectOptions, suppliers = [], knownTickets = [], cloudLoginRequired, onCancel, onManageSuppliers, onSave, onSaveMedicine, onShow69, onShow79, onBoxing, onKohLarn, onCarnival }: TicketFormProps) {
   const [form, setForm] = useState<TicketInput>(() => ticket ? {
     guestName: ticket.guestName ?? '',
@@ -123,7 +167,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   const [warning, setWarning] = useState<{ messages: string[]; key: string } | null>(null)
   const moreSettingsRef = useRef<HTMLDetailsElement>(null)
   const timeInputRef = useRef<HTMLInputElement>(null)
-  const medicineMode = !ticket && (pendingMedicineSave || isMedicineProject({ name: form.projectName, quantityUnit: 'item', entryMode: 'standard' }) && projects.some(isMedicineProject))
+  const medicineMode = !ticket && form.projectName !== '2027黑珍珠跨年游船' && (pendingMedicineSave || isMedicineProject({ name: form.projectName, quantityUnit: 'item', entryMode: 'standard' }) && projects.some(isMedicineProject))
   const batchProjectMode = !ticket && (medicineMode || form.projectName === '2027黑珍珠跨年游船')
   const selectableProjects = selectableCatalogue(projectOptions ?? projects, ticket?.projectId)
   const independentLedgerProject = isIndependentLedgerProject(form.projectName)
@@ -881,9 +925,22 @@ export default function App() {
 
   const month = today.slice(0, 7)
   const monthRange = monthDateRange(month)
-  const visibleTickets = useMemo(() => activeTickets(mainLedgerTickets(tickets)).filter(ticket => matchesTicketSearch(ticket, {
+  const matches = useMemo(() => activeTickets(mainLedgerTickets(tickets)).filter(ticket => matchesTicketSearch(ticket, {
     query, supplierId: supplierFilter, date: dateFilter, range: recordDateRange, today
   })).sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.createdAt.localeCompare(a.createdAt)), [tickets, dateFilter, recordDateRange, supplierFilter, query, today])
+  const bundles = new Map<string, TicketRecord[]>()
+  for (const row of tickets) if (row.orderGroupId && !row.deletedAt) {
+    bundles.set(row.orderGroupId, [...(bundles.get(row.orderGroupId) ?? []),row])
+  }
+  const seen = new Set<string>()
+  const visibleTickets = matches.filter(row => {
+    if (!row.orderGroupId) return true
+    if (seen.has(row.orderGroupId)) return false
+    seen.add(row.orderGroupId)
+    return true
+  })
+  const orderLines = (row: TicketRecord) => row.orderGroupId ? bundles.get(row.orderGroupId) ?? [row] : [row]
+
 
   const mainTickets = useMemo(() => mainLedgerTickets(tickets), [tickets])
   const kohLarnProjects = useMemo(() => projects.filter(project => isKohLarnDayTripProject(project.name)), [projects])
@@ -1290,9 +1347,9 @@ export default function App() {
             <div><strong>{visibleReceipt.kind === 'edit' ? '订单修改已保存' : '录单成功'}</strong><span>{recordSaveStatus(cloudConfigured, receiptTicket?.syncStatus)}</span></div>
             <button type="button" onClick={() => setRecordSaveReceipt(null)}>知道了</button>
           </section>}
-          <div className="record-summary"><span>{visibleTickets.length} 条记录</span><strong>利润 {formatThb(summarise(visibleTickets).profitThb)}</strong></div>
+          <div className="record-summary"><span>{visibleTickets.length} 条记录</span><strong>利润 {formatThb(summarise(visibleTickets.flatMap(orderLines)).profitThb)}</strong></div>
           <section className="records-list">
-            {visibleTickets.length === 0 ? <div className="empty-card">没有符合条件的记录。</div> : visibleTickets.map((ticket) => (
+            {visibleTickets.length === 0 ? <div className="empty-card">没有符合条件的记录。</div> : visibleTickets.map((ticket) => ticket.orderGroupId ? <CruiseCard key={ticket.orderGroupId} rows={orderLines(ticket)} save={async (rows, remove) => { await ledgerRepository.changeCruise(rows, remove); await refresh(); void synchronise() }} /> : (
               <article className="ticket-card" key={ticket.id}>
                 <div className="ticket-card-main">
                   <div><p>{formatDate(ticket.issueDate)} · {ticket.issueTime ? `${ticket.issueTime}（曼谷）` : '时间未记录'} · {ticket.supplierName}</p><strong>{ticket.projectName || '未分类项目'}{ticket.subItemName ? ` · ${ticket.subItemName}` : ''}</strong><p>客户：{ticket.guestName?.trim() || '未填写'}</p></div>

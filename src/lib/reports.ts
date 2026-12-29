@@ -80,9 +80,12 @@ export const buildReport = (tickets: TicketRecord[], query: ReportQuery) => {
   }
   const itemQuantityDays = [...itemDays.values()]
   const dailyQuantities = new Map<string, { date: string; recordCount: number; peopleCount: number; unknownCount: number; projects: string[] }>()
+  const passengerOrders = new Set<string>()
   for (const ticket of quantityRecords) {
     const row = dailyQuantities.get(ticket.issueDate) ?? { date: ticket.issueDate, recordCount: 0, peopleCount: 0, unknownCount: 0, projects: [] }
-    row.recordCount++
+    const key = ticket.issueDate + ':' + (ticket.orderGroupId || ticket.id)
+    if (!passengerOrders.has(key)) row.recordCount++
+    passengerOrders.add(key)
     const projectName = ticket.projectName?.trim() || '未分类项目'
     if (!row.projects.includes(projectName)) row.projects.push(projectName)
     const people = getEffectivePersonCount(ticket)
@@ -105,7 +108,7 @@ export const buildReport = (tickets: TicketRecord[], query: ReportQuery) => {
     effectiveQuantity: summariseQuantities(selected),
     itemQuantity: { recordCount: itemRecords.length, quantityCount: itemQuantityDays.reduce((sum, day) => sum + day.quantityCount, 0), unknownCount: itemQuantityDays.reduce((sum, day) => sum + day.unknownCount, 0), days: itemQuantityDays },
     quantity: {
-      recordCount: quantityRecords.length,
+      recordCount: passengerOrders.size,
       peopleCount: quantityDays.reduce((sum, day) => sum + day.peopleCount, 0),
       unknownCount: quantityDays.reduce((sum, day) => sum + day.unknownCount, 0),
       days: quantityDays
