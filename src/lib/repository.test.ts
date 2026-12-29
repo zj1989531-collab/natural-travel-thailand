@@ -902,6 +902,29 @@ describe('atomic medicine entries', () => {
     } satisfies TicketInput }))
   }
 
+  it('saves adult and child project lines atomically under one order group', async () => {
+    const projects: Project[] = [
+      { ...localProject(), id: 'black-pearl-adult', name: '2027黑珍珠跨年游船', normalizedName: '2027黑珍珠跨年游船', subItemName: '成人', normalizedSubItemName: '成人', quantityUnit: 'person', defaultAmountBasis: 'per_person', manualAgentPrice: true, defaultAgentPriceThb: 0, defaultCostThb: 0 },
+      { ...localProject(), id: 'black-pearl-child', name: '2027黑珍珠跨年游船', normalizedName: '2027黑珍珠跨年游船', subItemName: '儿童', normalizedSubItemName: '儿童', quantityUnit: 'person', defaultAmountBasis: 'per_person', manualAgentPrice: true, defaultAgentPriceThb: 0, defaultCostThb: 0 }
+    ]
+    for (const project of projects) state.local.projects.set(project.id, copy(project))
+    state.local.suppliers.set('supplier-1', { id: 'supplier-1', userId: user.id, name: '示例供货商', normalizedName: '示例供货商', createdAt: '2026-10-13T00:00:00Z', updatedAt: '2026-10-13T01:00:00Z', syncStatus: 'synced' })
+    const orderGroupId = 'black-pearl-order'
+    const entries = projects.map((project, index) => ({ operationId: `black-pearl-operation-${index}`, input: {
+      guestName: '客户甲', issueDate: '2026-10-16', issueTime: '12:30', personCount: index ? 1 : 2,
+      projectId: project.id, projectName: project.name, subItemName: project.subItemName,
+      supplierName: project.supplierName, amountBasis: 'per_person' as const,
+      agentPriceThb: index ? 220 : 320, costThb: 0, note: '', orderGroupId
+    } satisfies TicketInput }))
+    const saved = await ledgerRepository.createProjectBundleTickets(entries)
+    expect(saved.map(row => [row.subItemName, row.personCount, row.orderGroupId])).toEqual([
+      ['成人', 2, orderGroupId], ['儿童', 1, orderGroupId]
+    ])
+    expect(state.local.tickets.size).toBe(2)
+    await ledgerRepository.synchronise(user)
+    expect([...state.cloud.tickets.values()].map(row => row.order_group_id)).toEqual([orderGroupId, orderGroupId])
+  })
+
   it('saves independent medicine quantities and prices using catalogue rules without changing defaults', async () => {
     const entries = prepare()
     const catalogue = structuredClone([...state.local.projects.values()])
