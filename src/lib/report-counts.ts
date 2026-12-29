@@ -7,13 +7,23 @@ export interface ReportCounts {
   refundedOrderCount: number
 }
 
-// A partial refund leaves an effective order. A full refund leaves an accounting
-// record only. Cancelled refunds never count as currently refunded orders.
-export const buildReportCounts = (records: TicketRecord[]): ReportCounts => records.reduce((counts, ticket) => {
-  if (ticket.deletedAt) return counts
-  const refund = getRefundState(ticket)
-  counts.accountingRecordCount++
-  if (ticket.entryMode !== 'profit_only' && !refund.full) counts.effectiveOrderCount++
-  if (refund.active.length) counts.refundedOrderCount++
-  return counts
-}, { accountingRecordCount: 0, effectiveOrderCount: 0, refundedOrderCount: 0 })
+// Detail rows stay in accounting totals; lines sharing an order group count once as an order.
+export const buildReportCounts = (records: TicketRecord[]): ReportCounts => {
+  const countedOrders = new Set<string>()
+  const countedRefundedOrders = new Set<string>()
+  return records.reduce((counts, ticket) => {
+    if (ticket.deletedAt) return counts
+    const refund = getRefundState(ticket)
+    const orderKey = ticket.orderGroupId ? `group:${ticket.orderGroupId}` : `ticket:${ticket.id}`
+    counts.accountingRecordCount++
+    if (ticket.entryMode !== 'profit_only' && !refund.full && !countedOrders.has(orderKey)) {
+      countedOrders.add(orderKey)
+      counts.effectiveOrderCount++
+    }
+    if (refund.active.length && !countedRefundedOrders.has(orderKey)) {
+      countedRefundedOrders.add(orderKey)
+      counts.refundedOrderCount++
+    }
+    return counts
+  }, { accountingRecordCount: 0, effectiveOrderCount: 0, refundedOrderCount: 0 })
+}
