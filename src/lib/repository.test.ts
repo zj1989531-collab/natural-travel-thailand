@@ -1083,6 +1083,19 @@ describe('recoverable ticket sync conflicts', () => {
     expect(await ledgerRepository.getSyncConflicts()).toMatchObject([{ localRecord: { note: '本机时钟较快' }, remoteRecord: { note: '拉取后另一设备保存' } }])
   })
 
+  it('keeps a rejected pair pending and continues uploading later groups', async () => {
+    for (const id of ['a1','a2','b1','b2']) {
+      state.local.tickets.set(id, { ...localTicket('2026-10-13T01:00:00Z'), id, orderGroupId: id[0], syncStatus: 'pending' })
+    }
+    state.rejectTicketIds.add('a2')
+    expect((await ledgerRepository.synchronise(user)).synced).toBe(false)
+    expect([...state.cloud.tickets.keys()].sort()).toEqual(['b1','b2'])
+    for (const id of ['a1','a2']) expect(state.local.tickets.get(id).syncStatus).toBe('pending')
+    state.rejectTicketIds.clear()
+    await ledgerRepository.synchronise(user)
+    expect(state.cloud.tickets.size).toBe(4)
+  })
+
   it('quarantines a rejected new draft once, while successful orders keep synchronising', async () => {
     const original = seed()
     state.local.tickets.set('rejected-new', { ...original, id: 'rejected-new' })

@@ -19,6 +19,7 @@ interface Props {
   tickets: TicketRecord[]
   onSave: (input: Show69RecordInput, existing?: TicketRecord, operationId?: string, snapshot?: TicketInput) => Promise<TicketRecord>
   onSavePackageAllocations?: (input: Show69RecordInput, allocations: PackageAllocation[], operationIds: string[]) => Promise<TicketRecord>
+  readOnly?: boolean
   onDelete: (ticket: TicketRecord) => Promise<void>
   onManageProjects?: () => void
 }
@@ -27,7 +28,7 @@ export type PackageAllocation = { projectId: string; people: number }
 type SaveOperation = { input: Show69RecordInput; existing?: TicketRecord; operationId?: string; snapshot?: TicketInput; allocations?: PackageAllocation[]; operationIds?: string[] }
 const emptyInput = (): Show69RecordInput => ({ date: getBangkokDate(), guestName: '', people: 1 })
 
-export function Show69View({ kind = 'show69', accountId, initialInput, projects = [], tickets, onSave, onSavePackageAllocations, onDelete, onManageProjects }: Props) {
+export function Show69View({ readOnly = false, kind = 'show69', accountId, initialInput, projects = [], tickets, onSave, onSavePackageAllocations, onDelete, onManageProjects }: Props) {
   const title = kind === 'boxing' ? '泰拳' : kind === 'kohlarn' ? '格兰岛一日游' : kind === 'carnival' ? '东方嘉年华' : '69秀'
   const requiresPackage = kind === 'kohlarn' || kind === 'carnival'
   const hasMonthlySplit = kind === 'show69' || kind === 'boxing' || kind === 'kohlarn' || kind === 'carnival'
@@ -225,12 +226,12 @@ export function Show69View({ kind = 'show69', accountId, initialInput, projects 
   const updateAllocation = (index: number, update: Partial<PackageAllocation>) => setAllocations(current => current.map((row, rowIndex) => rowIndex === index ? { ...row, ...update } : row))
 
   return <section className="show79-view show69-view">
-    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>{title}</h1></div>{onManageProjects && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
+    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>{title}</h1></div>{!readOnly && onManageProjects && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
     <p className="sheet-copy">{title}的订单、人数和利润独立统计，不计入主账本日报、月报、年报及排行。</p>
     <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>报表月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
     {report.error && <p role="alert" className="form-error">{report.error}</p>}
     {!report.error && <><div className="show79-metrics" aria-label={`${title}统计`}><div><span>当日人数 · {date.replaceAll('-', '/')}</span><strong>{report.dayPeople} 人</strong>{report.dayUnknown > 0 && <small>另有{report.dayUnknown}笔人数未填</small>}</div><div><span>月人数 · {month.replaceAll('-', '/')}</span><strong>{report.monthPeople} 人</strong>{report.monthUnknown > 0 && <small>另有{report.monthUnknown}笔人数未填</small>}</div><div><span>月实际利润</span><strong>{formatThb(report.profitThb)}</strong></div><div><span>月订单数</span><strong>{report.records.length} 单</strong></div></div>{hasMonthlySplit && <section className="show79-split" aria-label={`${title}月度分账`}><h2>月度分账</h2><p>{month} · 按实际利润分成</p><div><span>小胖 · 50%</span><strong>{formatThb(xiaopangShareThb)}</strong></div><div><span>大狗二狗合计 · 50%</span><strong>{formatThb(partnersShareThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small></section>}</>}
-    <section className="show79-entry"><h2>{editing ? `编辑${title}订单` : `新增${title}订单`}</h2>
+    {!readOnly && <section className="show79-entry"><h2>{editing ? `编辑${title}订单` : `新增${title}订单`}</h2>
       {!editing && <div className="show79-command">
         <label>一键填写信息<textarea ref={commandRef} rows={4} disabled={busy || Boolean(pendingSave)} value={command} aria-invalid={Boolean(commandError)} aria-describedby={commandHelpId} placeholder={`${title}记录格式\n日期：10月23\n名字（所有人）：韩廷富,邵建华,江华兴\n人数：3${kind === 'boxing' ? '\n票种：亚洲人' : requiresPackage ? '\n套餐：C' : ''}`} onChange={event => { cancelPaste(); setCommand(event.target.value); setCommandError(''); setCommandMessage('') }} onPaste={event => {
           if (mutationLock.current || operationRef.current) return
@@ -269,7 +270,7 @@ export function Show69View({ kind = 'show69', accountId, initialInput, projects 
       </form>
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p className="sheet-copy" role="status">{message}</p>}
-    </section>
+    </section>}
     <section className="show79-orders"><h2>{title}订单</h2><div className="show79-filters"><label>订单范围<select value={dayOnly ? 'day' : 'month'} onChange={event => setDayOnly(event.target.value === 'day')}><option value="month">指定月份</option><option value="day">指定日期</option></select></label><label>搜索客户 / 备注<input value={search} onChange={event => setSearch(event.target.value)} /></label></div>
       {!records.length && <p className="empty-card">当前范围没有{title}订单。</p>}
       <div className="records-list">{records.map(ticket => {
@@ -279,7 +280,7 @@ export function Show69View({ kind = 'show69', accountId, initialInput, projects 
         {kind === 'boxing' && <p className="sheet-copy">票种：{categoryLabel(boxingCategoryForTicket(ticket))}</p>}
         <div className="show69-record-amounts"><span>净售价 {formatThb(amounts.agentPriceThb)}</span><span>净成本 {formatThb(amounts.costThb)}</span><strong>净利润 {formatThb(amounts.profitThb)}</strong></div>
         {ticket.syncStatus !== 'synced' && <p className="sheet-copy">等待同步</p>}
-        <div className="ticket-actions"><button type="button" disabled={busy || pasting || Boolean(pendingSave) || Boolean(ticket.refunds?.length)} onClick={() => edit(ticket)}>编辑</button><button type="button" className="danger-action" disabled={busy || pasting || Boolean(pendingSave)} onClick={() => void remove(ticket)}>删除</button></div>
+        {!readOnly && <div className="ticket-actions"><button type="button" disabled={busy || pasting || Boolean(pendingSave) || Boolean(ticket.refunds?.length)} onClick={() => edit(ticket)}>编辑</button><button type="button" className="danger-action" disabled={busy || pasting || Boolean(pendingSave)} onClick={() => void remove(ticket)}>删除</button></div>}
       </article>})}</div>
     </section>
   </section>

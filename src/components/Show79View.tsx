@@ -23,6 +23,7 @@ interface Props {
   settlementReviewMessage?: string
   onSaveSettlement?: (input: Show79SettlementInput) => Promise<void>
   onSave: (input: TicketInput, existing?: TicketRecord, operationId?: string) => Promise<TicketRecord>
+  readOnly?: boolean
   onDelete: (ticket: TicketRecord) => Promise<void>
   onManageProjects: () => void
 }
@@ -30,7 +31,7 @@ interface Props {
 type Preview = { url: string; blob: Blob; input: Show79VoucherInput; source: Show79PreviewSource }
 type SaveOperation = { draft: TicketInput; existing?: TicketRecord; operationId?: string; generate: boolean }
 
-export function Show79View({ accountId, initialInput, tickets, projects, settlements = [], settlementReviewMessage, onSaveSettlement, onSave, onDelete, onManageProjects }: Props) {
+export function Show79View({ readOnly = false, accountId, initialInput, tickets, projects, settlements = [], settlementReviewMessage, onSaveSettlement, onSave, onDelete, onManageProjects }: Props) {
   const [date, setDate] = useState(() => initialInput?.date ?? getBangkokDate())
   const [month, setMonth] = useState(() => initialInput?.date?.slice(0, 7) ?? getBangkokMonth())
   const [dayOnly, setDayOnly] = useState(false)
@@ -248,16 +249,16 @@ export function Show79View({ accountId, initialInput, tickets, projects, settlem
   }
 
   return <section className="show79-view">
-    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>79秀</h1></div><button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button></div>
+    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>79秀</h1></div>{!readOnly && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
     <p className="sheet-copy">79秀的订单、人数和利润独立统计，不计入主账本日报、月报、年报及排行。</p>
     <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>报表月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
     {result.error && <p role="alert" className="form-error">{result.error}</p>}
     {report && <>
       <div className="show79-metrics"><div><span>当日人数 · {date.replaceAll('-', '/')}</span><strong>{report.dayPeople} 人</strong>{report.dayUnknown > 0 && <small>另有{report.dayUnknown}笔人数未填</small>}</div><div><span>月人数 · {month.replace('-', '/')}</span><strong>{report.monthPeople} 人</strong>{report.monthUnknown > 0 && <small>另有{report.monthUnknown}笔人数未填</small>}</div><div><span>月实际利润</span><strong>{formatThb(report.profitThb)}</strong></div><div><span>月订单数</span><strong>{report.records.length} 单</strong></div></div>
       <section className="show79-split"><h2>月度分账</h2><p>{month} · 按实际利润分成</p><div><span>jimmy · 40%</span><strong>{formatThb(report.jimmyThb)}</strong></div><div><span>大狗二狗合计 · 60%</span><strong>{formatThb(report.partnersThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small><button type="button" className="secondary-button" onClick={() => void exportShow79ToXlsx(tickets, date, month, settlements).catch(() => setError('导出失败，请重试。'))}>导出当月订单及分账 Excel</button></section>
-      {onSaveSettlement && <Show79SettlementPanel key={month} accountId={accountId} tickets={tickets} records={settlements} financialReviewMessage={settlementReviewMessage} month={month} onSave={onSaveSettlement} />}
+      {onSaveSettlement && <Show79SettlementPanel readOnly={readOnly} key={month} accountId={accountId} tickets={tickets} records={settlements} financialReviewMessage={settlementReviewMessage} month={month} onSave={onSaveSettlement} />}
     </>}
-    <section className="show79-entry"><h2>{editing ? '编辑79秀订单' : '生成确认单 / 新增订单'}</h2><p className="sheet-copy" role="status">{editing ? '正在编辑已记账订单；修改保存前，手填预览不代表修改已记账。' : '当前填写内容未记账；预览图片不会保存订单。'}</p>
+    {!readOnly && <section className="show79-entry"><h2>{editing ? '编辑79秀订单' : '生成确认单 / 新增订单'}</h2><p className="sheet-copy" role="status">{editing ? '正在编辑已记账订单；修改保存前，手填预览不代表修改已记账。' : '当前填写内容未记账；预览图片不会保存订单。'}</p>
       {!editing && <div className="show79-command">
         <label>一句话填写<textarea ref={commandRef} disabled={busy || Boolean(pendingSave)} value={command} aria-invalid={Boolean(commandError)} aria-describedby={commandError ? 'show79-command-help show79-command-error' : 'show79-command-help'} onChange={event => { cancelPaste(); setCommand(event.target.value); setCommandError(''); setCommandMessage('') }} onPaste={event => { if (busy || pendingSave) return; const text = event.clipboardData.getData('text/plain'); if (!text.trim()) return; event.preventDefault(); setCommand(text); fillCommand(text) }} placeholder="李湘光 龙粉萍 今天 2个79" /></label>
         <p className="sheet-copy" id="show79-command-help">日期可写 10.18、10/18、今天、明天或10月18日；未写年份时使用曼谷当前年份。再点“黏贴/自动填入”，或长按输入框黏贴。</p>
@@ -287,11 +288,11 @@ export function Show79View({ accountId, initialInput, tickets, projects, settlem
       {error && <p className="form-error" role="alert">{error}</p>}{message && <p className="sheet-copy" role="status">{message}</p>}
       {savedOrder && <div className="show79-saved-order"><p className="sheet-copy" role="status">已记账：{savedOrder.guestName} · {voucherDate(savedOrder.issueDate)}。重新生成只读取订单，不会再次保存。</p><button type="button" className="secondary-button" disabled={busy || pasting || Boolean(pendingSave)} onClick={() => void previewSaved(savedOrder)}>重新生成已保存订单确认单</button></div>}
       {visiblePreview && <div ref={voucherRef} className="show79-voucher" tabIndex={-1}><p role="status">{visiblePreview.source.kind === 'saved' ? '已记账订单确认单' : '未记账确认单预览'} · {visiblePreview.input.guestName} · {visiblePreview.input.people}人 · {voucherDate(visiblePreview.input.date)}</p><img src={visiblePreview.url} alt={`${visiblePreview.input.guestName}的79秀确认单，${voucherDate(visiblePreview.input.date)}，${visiblePreview.input.people}人`} /><div className="show79-share"><button type="button" className="primary-button" onClick={() => void copyImage()}>复制图片（无需保存）</button><button type="button" className="secondary-button" onClick={() => void share()}>分享图片（可选择微信）</button><button type="button" className="secondary-button" onClick={() => { const current = currentPreview(); if (current) downloadVoucher(current.url, voucherFilename(current.input)) }}>下载图片</button><button type="button" className="secondary-button" onClick={() => { try { const current = currentPreview(); if (current) printVoucher(current.url) } catch (e) { setError(e instanceof Error ? e.message : "打印失败。") } }}>打印 / 保存 PDF</button></div><p className="sheet-copy">复制图片后可切换微信，长按聊天输入框尝试粘贴，无需保存到相册。能否粘贴成图片取决于手机和微信的支持。</p></div>}
-    </section>
+    </section>}
     <section className="show79-orders"><h2>79秀订单</h2><div className="show79-filters"><label>订单范围<select value={dayOnly ? 'day' : 'month'} onChange={event => setDayOnly(event.target.value === 'day')}><option value="month">所选月份</option><option value="day">所选日期</option></select></label><label>搜索客户 / 备注<input value={search} onChange={event => setSearch(event.target.value)} /></label></div>
       {!records.length && <p className="empty-card">当前范围没有79秀订单。</p>}
       <div className="records-list">{records.map(ticket => {
-        return <article className="ticket-card" key={ticket.id}><div className="ticket-card-main"><div><p>{ticket.issueDate.replaceAll('-', '/')} · {ticket.supplierName}</p><strong>{ticket.guestName || '旧记录 · 姓名未填'}</strong></div><strong className={getTicketAmounts(ticket).profitThb < 0 ? 'loss-value' : 'profit-value'}>{formatThb(getTicketAmounts(ticket).profitThb)}</strong></div><div className="ticket-meta"><span>{ticket.entryMode === 'profit_only' ? '仅录利润，不计人数' : `人数：${ticket.personCount ?? '未填'}`}</span>{ticket.syncStatus !== 'synced' && <span>等待同步</span>}</div>{ticket.note && <p className="ticket-note">{ticket.note}</p>}<div className="ticket-actions"><button type="button" disabled={busy || pasting || !ticket.guestName || !ticket.personCount || ticket.entryMode === 'profit_only'} onClick={() => void previewSaved(ticket).then(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}>确认单</button><button type="button" disabled={busy || Boolean(pendingSave) || Boolean(ticket.refunds?.length)} onClick={() => edit(ticket)}>编辑</button><button type="button" disabled={busy || Boolean(pendingSave)} className="danger-action" onClick={() => { invalidatePreview(); void onDelete(ticket) }}>删除</button></div></article>
+        return <article className="ticket-card" key={ticket.id}><div className="ticket-card-main"><div><p>{ticket.issueDate.replaceAll('-', '/')} · {ticket.supplierName}</p><strong>{ticket.guestName || '旧记录 · 姓名未填'}</strong></div><strong className={getTicketAmounts(ticket).profitThb < 0 ? 'loss-value' : 'profit-value'}>{formatThb(getTicketAmounts(ticket).profitThb)}</strong></div><div className="ticket-meta"><span>{ticket.entryMode === 'profit_only' ? '仅录利润，不计人数' : `人数：${ticket.personCount ?? '未填'}`}</span>{ticket.syncStatus !== 'synced' && <span>等待同步</span>}</div>{ticket.note && <p className="ticket-note">{ticket.note}</p>}{!readOnly && <div className="ticket-actions"><button type="button" disabled={busy || pasting || !ticket.guestName || !ticket.personCount || ticket.entryMode === 'profit_only'} onClick={() => void previewSaved(ticket).then(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}>确认单</button><button type="button" disabled={busy || Boolean(pendingSave) || Boolean(ticket.refunds?.length)} onClick={() => edit(ticket)}>编辑</button><button type="button" disabled={busy || Boolean(pendingSave)} className="danger-action" onClick={() => { invalidatePreview(); void onDelete(ticket) }}>删除</button></div>}</article>
       })}</div>
     </section>
   </section>

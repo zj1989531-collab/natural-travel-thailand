@@ -9,13 +9,14 @@ export interface Show79SettlementPanelProps {
   tickets: TicketRecord[]
   records: Show79SettlementRecord[]
   month: string
+  readOnly?: boolean
   onSave: (input: Show79SettlementInput) => Promise<void>
   financialReviewMessage?: string
   disabled?: boolean
   accountId?: string
 }
 
-export function Show79SettlementPanel({ tickets, records, month, onSave, financialReviewMessage, disabled = false, accountId }: Show79SettlementPanelProps) {
+export function Show79SettlementPanel({ readOnly = false, tickets, records, month, onSave, financialReviewMessage, disabled = false, accountId }: Show79SettlementPanelProps) {
   const journal = useFinancialSubmission(accountId ?? tickets[0]?.userId ?? records[0]?.userId ?? '', 'settlement')
   const effectiveMonth = journal.pending?.month ?? month
   const confirmedRecords = useMemo(() => records.filter((record) => record.syncStatus === 'synced'), [records])
@@ -27,10 +28,10 @@ export function Show79SettlementPanel({ tickets, records, month, onSave, financi
   }, [tickets, confirmedRecords, effectiveMonth])
   if (!result.state) return <details className="show79-settlement"><summary>本月结算：无法计算</summary><p className="form-error" role="alert">{result.error}</p></details>
   // A pending submission takes precedence over month navigation until confirmed.
-  return <SettlementMonth key={effectiveMonth} state={result.state} pendingRecords={pendingRecords} financialReviewMessage={financialReviewMessage} onSave={onSave} disabled={disabled} journal={journal} />
+  return <SettlementMonth readOnly={readOnly} key={effectiveMonth} state={result.state} pendingRecords={pendingRecords} financialReviewMessage={financialReviewMessage} onSave={onSave} disabled={disabled} journal={journal} />
 }
 
-function SettlementMonth({ state, pendingRecords, financialReviewMessage, onSave, disabled, journal }: { state: Show79SettlementState; pendingRecords: Show79SettlementRecord[]; financialReviewMessage?: string; onSave: (input: Show79SettlementInput) => Promise<void>; disabled: boolean; journal: ReturnType<typeof useFinancialSubmission<'settlement'>> }) {
+function SettlementMonth({ readOnly, state, pendingRecords, financialReviewMessage, onSave, disabled, journal }: { readOnly: boolean; state: Show79SettlementState; pendingRecords: Show79SettlementRecord[]; financialReviewMessage?: string; onSave: (input: Show79SettlementInput) => Promise<void>; disabled: boolean; journal: ReturnType<typeof useFinancialSubmission<'settlement'>> }) {
   const [date, setDate] = useState(journal.pending?.paymentDate ?? getBangkokDate())
   const [jimmy, setJimmy] = useState(() => journal.pending?.jimmyPaidThb.toFixed(2) ?? state.remainingJimmyThb.toFixed(2))
   const [partners, setPartners] = useState(() => journal.pending?.partnersPaidThb.toFixed(2) ?? state.remainingPartnersThb.toFixed(2))
@@ -109,7 +110,7 @@ function SettlementMonth({ state, pendingRecords, financialReviewMessage, onSave
       {state.status === 'adjustment' && <p className="show79-settlement-description">当月利润已与历史快照不同，请按当前差额补付或收回；历史分账记录保留。</p>}
       <p className="show79-settlement-description">累计净已付＝历次付出减收回。当前差额为负时表示应收回；亏损仍按40%／60%计算。</p>
       {hasPendingHistory && <p className="financial-pending" role="status">{financialReviewMessage ? `历史分账需要人工核对：${financialReviewMessage} 为避免重复付款，待确认记录未计入累计金额，且新的分账登记已暂时锁定。` : `本月有 ${pendingRecords.length} 笔历史分账等待云端确认。为避免重复付款，待确认记录未计入累计金额，且新的分账登记已暂时锁定。`}</p>}
-      <form className="show79-settlement-form" onSubmit={event => void submit(event)}>
+      {!readOnly && <form className="show79-settlement-form" onSubmit={event => void submit(event)}>
         <fieldset disabled={disabled || saving || hasPendingHistory || Boolean(journal.pending) || Boolean(journal.error)}>
           <legend>登记已实际发生的分账</legend>
           <p className="show79-settlement-description">以下是本次增量金额，不会覆盖历史。正数表示已付出，负数表示已收回或冲正；这里只登记，不会自动转账。</p>
@@ -126,7 +127,7 @@ function SettlementMonth({ state, pendingRecords, financialReviewMessage, onSave
         {disabled && <p className="show79-settlement-description">当前暂不能登记，请先登录并完成同步后重试。</p>}
         {(error || journal.error) && <p className="form-error" role="alert">{error || journal.error}</p>}
         {message && <p className="show79-settlement-success" role="status">{message}</p>}
-      </form>
+      </form>}
       <section className="show79-settlement-history" aria-label="已确认分账历史">
         <h3>已确认分账历史 · {state.records.length} 笔</h3>
         {!state.records.length ? <p className="show79-settlement-description">尚未登记分账；展示的应分成不会自动记为已支付。</p> : <ol>{state.records.map(record => <li key={record.id}>

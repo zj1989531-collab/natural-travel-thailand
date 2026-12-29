@@ -91,7 +91,7 @@ const emptyForm = (): TicketInput => ({
   note: ''
 })
 
-function CruiseCard({ rows, save }: { rows: TicketRecord[]; save: (rows: TicketRecord[], remove: boolean) => Promise<void> }) {
+function CruiseCard({ rows, save, readOnly }: { readOnly: boolean; rows: TicketRecord[]; save: (rows: TicketRecord[], remove: boolean) => Promise<void> }) {
   const [draft, edit] = useState<TicketRecord[] | null>(null)
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
@@ -128,7 +128,7 @@ function CruiseCard({ rows, save }: { rows: TicketRecord[]; save: (rows: TicketR
     </form> : <>
       {rows.map(r=><p key={r.id}>{r.subItemName} {r.personCount} 人 · 单价 {formatThb(r.agentPriceThb)} · 单人成本 {formatThb(r.costThb)} · 利润 {formatThb(getProfit(r))}</p>)}
       {first.note && <p>{first.note}</p>}
-      <div className="ticket-actions"><button disabled={busy} onClick={()=>edit(rows)}>编辑整单</button><button disabled={busy} className="danger-action" onClick={()=>void submit(true)}>删除整单</button></div>
+      {!readOnly && <div className="ticket-actions"><button disabled={busy} onClick={()=>edit(rows)}>编辑整单</button><button disabled={busy} className="danger-action" onClick={()=>void submit(true)}>删除整单</button></div>}
     </>}
     {items.every(r=>Number.isFinite(r.agentPriceThb) && Number.isFinite(r.costThb) && Number.isInteger(r.personCount)) && <strong>售价 {formatThb(total.agentPriceThb)} · 成本 {formatThb(total.costThb)} · 利润 {formatThb(total.profitThb)}</strong>}
     {error && <p role="alert">{error}</p>}
@@ -678,6 +678,7 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [ledgerAccess, setLedgerAccess] = useState<{ ledgerUserId: string; canWrite: boolean } | null>(null)
+  const readOnly = ledgerAccess?.canWrite === false
   const [localUserId, setLocalUserId] = useState('')
   const [ready, setReady] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -1320,15 +1321,15 @@ export default function App() {
 
           {installPrompt && <button className="install-banner" type="button" onClick={() => void install()}><span>⇩</span> 添加到手机桌面，像 App 一样使用</button>}
         </> : monthlyView ? <Suspense fallback={<DeferredPage label="月结账本" />}><MonthlyTicketsView selected={monthlyChannel} onSelect={channel => { setShow69Draft(undefined); setShow79Draft(undefined); setBoxingDraft(undefined); setMonthlyStandardDraft(undefined); setView(channel) }} onBack={() => setView('dashboard')}>
-          {view === 'show69' ? <Show69View key={`show69:${financialAccountId}:${show69Draft?.id ?? ''}`} accountId={financialAccountId} initialInput={show69Draft?.accountId === financialAccountId ? show69Draft.input : undefined} tickets={tickets} projects={projects} onSave={saveShow69} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
-            : view === 'boxing' ? <Show69View kind="boxing" key={`boxing:${financialAccountId}:${boxingDraft?.id ?? ''}`} accountId={financialAccountId} initialInput={boxingDraft?.accountId === financialAccountId ? boxingDraft.input : undefined} tickets={tickets} projects={projects} onSave={saveBoxing} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
-            : view === 'show79' ? <Show79View key={`show79:${financialAccountId}:${show79Draft?.id ?? ''}`} accountId={financialAccountId} initialInput={show79Draft?.accountId === financialAccountId ? show79Draft.input : undefined} tickets={tickets} projects={projects} settlements={show79Settlements} settlementReviewMessage={financialReviewMessage || undefined} onSaveSettlement={saveShow79Settlement} onSave={saveShow79} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
-              : view === 'kohlarn' ? <Show69View kind="kohlarn" key={`kohlarn:${financialAccountId}:${monthlyStandardDraft?.kind === 'kohlarn' ? monthlyStandardDraft.id : ''}`} accountId={financialAccountId} initialInput={monthlyStandardDraft?.accountId === financialAccountId && monthlyStandardDraft.kind === 'kohlarn' ? monthlyStandardDraft.input : undefined} tickets={tickets} projects={kohLarnProjects} onSave={saveKohLarn} onSavePackageAllocations={saveKohLarnAllocations} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
-                : view === 'carnival' ? <Show69View kind="carnival" key={`carnival:${financialAccountId}:${monthlyStandardDraft?.kind === 'carnival' ? monthlyStandardDraft.id : ''}`} accountId={financialAccountId} initialInput={monthlyStandardDraft?.accountId === financialAccountId && monthlyStandardDraft.kind === 'carnival' ? monthlyStandardDraft.input : undefined} tickets={tickets} projects={carnivalProjects} onSave={saveCarnival} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} /> : null}
+          {view === 'show69' ? <Show69View readOnly={readOnly} key={`show69:${financialAccountId}:${show69Draft?.id ?? ''}`} accountId={financialAccountId} initialInput={show69Draft?.accountId === financialAccountId ? show69Draft.input : undefined} tickets={tickets} projects={projects} onSave={saveShow69} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
+            : view === 'boxing' ? <Show69View readOnly={readOnly} kind="boxing" key={`boxing:${financialAccountId}:${boxingDraft?.id ?? ''}`} accountId={financialAccountId} initialInput={boxingDraft?.accountId === financialAccountId ? boxingDraft.input : undefined} tickets={tickets} projects={projects} onSave={saveBoxing} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
+            : view === 'show79' ? <Show79View readOnly={readOnly} key={`show79:${financialAccountId}:${show79Draft?.id ?? ''}`} accountId={financialAccountId} initialInput={show79Draft?.accountId === financialAccountId ? show79Draft.input : undefined} tickets={tickets} projects={projects} settlements={show79Settlements} settlementReviewMessage={financialReviewMessage || undefined} onSaveSettlement={saveShow79Settlement} onSave={saveShow79} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
+              : view === 'kohlarn' ? <Show69View readOnly={readOnly} kind="kohlarn" key={`kohlarn:${financialAccountId}:${monthlyStandardDraft?.kind === 'kohlarn' ? monthlyStandardDraft.id : ''}`} accountId={financialAccountId} initialInput={monthlyStandardDraft?.accountId === financialAccountId && monthlyStandardDraft.kind === 'kohlarn' ? monthlyStandardDraft.input : undefined} tickets={tickets} projects={kohLarnProjects} onSave={saveKohLarn} onSavePackageAllocations={saveKohLarnAllocations} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} />
+                : view === 'carnival' ? <Show69View readOnly={readOnly} kind="carnival" key={`carnival:${financialAccountId}:${monthlyStandardDraft?.kind === 'carnival' ? monthlyStandardDraft.id : ''}`} accountId={financialAccountId} initialInput={monthlyStandardDraft?.accountId === financialAccountId && monthlyStandardDraft.kind === 'carnival' ? monthlyStandardDraft.input : undefined} tickets={tickets} projects={carnivalProjects} onSave={saveCarnival} onDelete={deleteTicket} onManageProjects={() => setSupplierSheetOpen(true)} /> : null}
         </MonthlyTicketsView></Suspense> : view === 'reports' ? <Suspense fallback={<DeferredPage label="报表" />}><ReportView tickets={mainTickets} suppliers={suppliers} projects={projects} onExportLedger={() => void exportTicketsToXlsx(mainTickets)} ledgerCount={activeTickets(mainTickets).length} /></Suspense> : <>
           <section className="records-heading">
             <div><p className="eyebrow">全部有效记录</p><h1>出票记录</h1></div>
-            <div className="heading-actions"><button className="secondary-button small" type="button" onClick={() => setSupplierSheetOpen(true)}>供货商</button><button className="primary-button small" type="button" onClick={openNewForm}>＋ 新增</button></div>
+            {!readOnly && <div className="heading-actions"><button className="secondary-button small" type="button" onClick={() => setSupplierSheetOpen(true)}>供货商</button><button className="primary-button small" type="button" onClick={openNewForm}>＋ 新增</button></div>}
           </section>
           <section className="filters">
             <input type="search" aria-label="搜索客户、项目、套餐或供货商" placeholder="搜索客户、项目、套餐或供货商" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -1349,7 +1350,7 @@ export default function App() {
           </section>}
           <div className="record-summary"><span>{visibleTickets.length} 条记录</span><strong>利润 {formatThb(summarise(visibleTickets.flatMap(orderLines)).profitThb)}</strong></div>
           <section className="records-list">
-            {visibleTickets.length === 0 ? <div className="empty-card">没有符合条件的记录。</div> : visibleTickets.map((ticket) => ticket.orderGroupId ? <CruiseCard key={ticket.orderGroupId} rows={orderLines(ticket)} save={async (rows, remove) => { await ledgerRepository.changeCruise(rows, remove); await refresh(); void synchronise() }} /> : (
+            {visibleTickets.length === 0 ? <div className="empty-card">没有符合条件的记录。</div> : visibleTickets.map((ticket) => ticket.orderGroupId ? <CruiseCard readOnly={readOnly} key={ticket.orderGroupId} rows={orderLines(ticket)} save={async (rows, remove) => { await ledgerRepository.changeCruise(rows, remove); await refresh(); void synchronise() }} /> : (
               <article className="ticket-card" key={ticket.id}>
                 <div className="ticket-card-main">
                   <div><p>{formatDate(ticket.issueDate)} · {ticket.issueTime ? `${ticket.issueTime}（曼谷）` : '时间未记录'} · {ticket.supplierName}</p><strong>{ticket.projectName || '未分类项目'}{ticket.subItemName ? ` · ${ticket.subItemName}` : ''}</strong><p>客户：{ticket.guestName?.trim() || '未填写'}</p></div>
@@ -1357,17 +1358,17 @@ export default function App() {
                 </div>
                 <div className="ticket-meta"><span>{getEffectivePersonCount(ticket) == null ? `${quantityLabels(ticket).label}未记录` : `有效 ${formatNumber(getEffectivePersonCount(ticket)!)} ${quantityLabels(ticket).unit}`}</span><span>{ticket.amountBasis === 'per_person' ? `按${quantityLabels(ticket).label}计算` : '整单总额'}</span>{getRefundState(ticket).active.length > 0 && <span>{getRefundState(ticket).full ? '已全部退票' : `已退 ${getRefundState(ticket).refundedPeople} ${quantityLabels(ticket).unit}`} · 回算原日/月</span>}{ticket.entryMode === 'profit_only' ? <span>月底返佣 · 仅录利润</span> : <><span>净售价 {formatThb(getTicketAmounts(ticket).agentPriceThb)}</span><span>净成本 {formatThb(getTicketAmounts(ticket).costThb)}</span></>}</div>
                 {ticket.note && <p className="ticket-note">{ticket.note}</p>}
-                <div className="ticket-actions"><button type="button" disabled={Boolean(ticket.refunds?.length)} onClick={() => { setSelectedTicket(ticket); setFormOpen(true) }}>编辑</button><button className="danger-action" type="button" onClick={() => void deleteTicket(ticket)}>删除</button></div>
+                {!readOnly && <div className="ticket-actions"><button type="button" disabled={Boolean(ticket.refunds?.length)} onClick={() => { setSelectedTicket(ticket); setFormOpen(true) }}>编辑</button><button className="danger-action" type="button" onClick={() => void deleteTicket(ticket)}>删除</button></div>}
               </article>
             ))}
           </section>
         </>}
       </div>
 
-      <BottomNavigation view={monthlyView ? 'monthly' : view === 'records' || view === 'reports' ? view : 'dashboard'} onViewChange={next => { setShow69Draft(undefined); setShow79Draft(undefined); setBoxingDraft(undefined); setMonthlyStandardDraft(undefined); setView(next) }} onAdd={() => view === 'show69' ? openShow69() : view === 'boxing' ? openBoxing() : view === 'kohlarn' ? openMonthlyStandard('kohlarn') : view === 'carnival' ? openMonthlyStandard('carnival') : openNewForm()} />
+      <BottomNavigation readOnly={readOnly} view={monthlyView ? 'monthly' : view === 'records' || view === 'reports' ? view : 'dashboard'} onViewChange={next => { setShow69Draft(undefined); setShow79Draft(undefined); setBoxingDraft(undefined); setMonthlyStandardDraft(undefined); setView(next) }} onAdd={() => view === 'show69' ? openShow69() : view === 'boxing' ? openBoxing() : view === 'kohlarn' ? openMonthlyStandard('kohlarn') : view === 'carnival' ? openMonthlyStandard('carnival') : openNewForm()} />
 
-      {formOpen && <TicketForm ticket={selectedTicket} projects={projects} projectOptions={monthlyFormProjects} suppliers={suppliers} knownTickets={tickets} cloudLoginRequired={cloudConfigured && !user} onCancel={() => setFormOpen(false)} onManageSuppliers={() => { setFormOpen(false); setSupplierSheetOpen(true) }} onSave={saveTicket} onSaveMedicine={saveMedicine} onShow69={openShow69} onShow79={openShow79} onBoxing={openBoxing} onKohLarn={input => openMonthlyStandard('kohlarn', input)} onCarnival={input => openMonthlyStandard('carnival', input)} />}
-      {supplierSheetOpen && <SupplierSheet suppliers={suppliers} projects={projects} onAddSupplier={addSupplier} onAddProject={addProject} onUpdateProject={updateProject} onSetArchived={setProjectArchived} onBackup={backupAllData} onClose={() => setSupplierSheetOpen(false)} />}
+      {!readOnly && formOpen && <TicketForm ticket={selectedTicket} projects={projects} projectOptions={monthlyFormProjects} suppliers={suppliers} knownTickets={tickets} cloudLoginRequired={cloudConfigured && !user} onCancel={() => setFormOpen(false)} onManageSuppliers={() => { setFormOpen(false); setSupplierSheetOpen(true) }} onSave={saveTicket} onSaveMedicine={saveMedicine} onShow69={openShow69} onShow79={openShow79} onBoxing={openBoxing} onKohLarn={input => openMonthlyStandard('kohlarn', input)} onCarnival={input => openMonthlyStandard('carnival', input)} />}
+      {!readOnly && supplierSheetOpen && <SupplierSheet suppliers={suppliers} projects={projects} onAddSupplier={addSupplier} onAddProject={addProject} onUpdateProject={updateProject} onSetArchived={setProjectArchived} onBackup={backupAllData} onClose={() => setSupplierSheetOpen(false)} />}
       {loginOpen && <LoginSheet onClose={() => setLoginOpen(false)} onSent={setToast} />}
       {conflictsOpen && <SyncConflictPanel accountId={ledgerAccess?.canWrite === false ? undefined : financialAccountId} records={syncConflicts} onClose={() => setConflictsOpen(false)} onResolve={resolveSyncConflict} />}
       {toast && <div className="toast" role="status">{toast}</div>}

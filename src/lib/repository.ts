@@ -502,7 +502,8 @@ async function synchroniseTable<Local extends VersionedRecord, Cloud>(options: {
   const pending = (await getLocal()).filter((record) => record.userId === userId && record.syncStatus !== 'error' && needsUpload(record, remoteMap.get(record.id)))
   // Equal versions are acknowledged locally without another database UPDATE.
   // This prevents our own realtime notifications from starting an upload loop.
-  if (!pending.length) return
+  if (!pending.length) return 0
+  let rejectedBundles = 0
 
   const batches: Local[][] = []
   // Existing catalogue rows need the same compare-and-swap protection as an
@@ -553,7 +554,8 @@ async function synchroniseTable<Local extends VersionedRecord, Cloud>(options: {
       // Network/auth errors remain pending for an ordinary retry.
       if (table !== 'tickets' || !/^(?:22|23|P0001)/.test(result.error.code ?? '')) throw Object.assign(new Error(result.error.message), { code: result.error.code })
       if (batch.length > 1 && (batch[0] as VersionedRecord & { orderGroupId?: string }).orderGroupId) {
-        throw new Error('整单上传失败，明细已保留在本机，请重新同步。')
+        rejectedBundles++
+        continue
       }
       for (const row of batch) {
         check()
@@ -579,6 +581,7 @@ async function synchroniseTable<Local extends VersionedRecord, Cloud>(options: {
   // originally submitted snapshot. Atomic local merging preserves edits made
   // while this request was in flight.
   await mergeRemote((await fetchCloudRows<Cloud>(client, table, userId, signal, owner)).map(toLocal), owner, undefined, acknowledged)
+  return rejectedBundles
 }
 
 const sameShow79SettlementRequest = (row: Show79SettlementRecord, request: Pick<Show79SettlementRecord, 'userId' | 'month' | 'paymentDate' | 'jimmyPaidThb' | 'partnersPaidThb' | 'note'>) =>
@@ -1248,11 +1251,12 @@ export const ledgerRepository = {
           if (attempt || (error as { code?: string }).code !== '23505') throw error
         }
       }
-      await synchroniseTable({ ...common, table: 'tickets', getLocal: () => db.getTickets(), mergeRemote: db.mergeRemoteTickets, toLocal: toLocalTicket, toCloud: toCloudTicket, initialRemote: remoteTickets.map(toLocalTicket), lockedTicketIds })
+      const rejectedOrders = await synchroniseTable({ ...common, table: 'tickets', getLocal: () => db.getTickets(), mergeRemote: db.mergeRemoteTickets, toLocal: toLocalTicket, toCloud: toCloudTicket, initialRemote: remoteTickets.map(toLocalTicket), lockedTicketIds })
       await synchroniseTable({ ...common, table: 'ticket_refunds', getLocal: () => db.getRefunds(), mergeRemote: db.mergeRemoteRefunds, toLocal: toLocalRefund, toCloud: toCloudRefund, initialRemote: remoteRefunds.map(toLocalRefund) })
       const remoteShow79Settlements = (await fetchCloudRows<CloudShow79Settlement>(client, 'show79_settlements', user.id, controller.signal, owner)).map(toLocalShow79Settlement)
       await db.mergeRemoteShow79Settlements(remoteShow79Settlements, owner)
       await db.mergeRemoteShow79Settlements(await confirmPendingShow79Settlements(client, user.id, remoteShow79Settlements, controller.signal, owner), owner)
+      if (rejectedOrders) return { synced: false, message: `${rejectedOrders} 笔整单上传失败，明细已保留在本机，其他记录已继续同步。` }
       return { synced: true }
     } catch (error) {
       if (externalSignal?.aborted) throw error
