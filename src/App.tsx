@@ -173,7 +173,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
     if (saveLock.current || fillLock.current) return
     setError('')
     try {
-      if (!onSaveMedicine) throw new Error('药品多选保存尚未打开，请刷新页面重试。')
+      if (!onSaveMedicine) throw new Error('项目子项批量保存尚未打开，请刷新页面重试。')
       let entries = medicineOperationRef.current
       if (!entries) {
         if (!form.issueDate || !form.issueTime || !isValidIssueTime(form.issueTime)) {
