@@ -55,7 +55,7 @@ export function MedicineItemsField({ projects, lines, onChange, disabled = false
       </article>
     })}
     <section className="medicine-selection-summary" aria-label={allowAnyProject ? '项目合计' : '药品合计'}>
-      <p>已选 {summary.selectedCount} 项{summary.quantity != null ? ` · 合计 ${summary.quantity} ${allowAnyProject ? '人/件' : '件'}` : ''}</p>
+      <p>已选 {summary.selectedCount} 项{summary.quantity != null ? ` · 合计 ${summary.quantity} ${allowAnyProject && options.every(project => project.quantityUnit === 'person') ? '人' : '件'}` : ''}</p>
       {!summary.complete && lines.length > 0 && <p>请填写完整各项数量、售价和成本后核对合计。</p>}
       <dl><div><dt>总销售额</dt><dd>{summary.agentPriceThb == null ? '待填写完整' : formatThb(summary.agentPriceThb)}</dd></div><div><dt>总成本</dt><dd>{summary.costThb == null ? '待填写完整' : formatThb(summary.costThb)}</dd></div><div className={summary.profitThb != null && summary.profitThb < 0 ? 'is-loss' : ''}><dt>总利润</dt><dd>{summary.profitThb == null ? '待填写完整' : formatThb(summary.profitThb)}</dd></div></dl>
     </section>
