@@ -18,6 +18,7 @@ create table if not exists public.tickets (
   entry_mode text not null default 'standard',
   manual_profit_thb numeric(14, 2),
   issue_time time without time zone,
+  order_group_id uuid,
   person_count integer constraint tickets_person_count_valid check (person_count >= 1),
   amount_basis text not null default 'total',
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -51,6 +52,7 @@ create table if not exists public.tickets (
 create index if not exists tickets_user_issue_date_idx on public.tickets (user_id, issue_date desc);
 create index if not exists tickets_user_supplier_idx on public.tickets (user_id, supplier_id);
 create index if not exists tickets_supplier_owner_idx on public.tickets (supplier_id, user_id);
+create index if not exists tickets_user_order_group_idx on public.tickets (user_id, order_group_id) where order_group_id is not null;
 
 create table if not exists public.projects (
   quantity_unit text not null default 'person' check(quantity_unit in ('person','item')),
