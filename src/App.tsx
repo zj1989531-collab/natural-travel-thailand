@@ -124,6 +124,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   const moreSettingsRef = useRef<HTMLDetailsElement>(null)
   const timeInputRef = useRef<HTMLInputElement>(null)
   const medicineMode = !ticket && (pendingMedicineSave || isMedicineProject({ name: form.projectName, quantityUnit: 'item', entryMode: 'standard' }) && projects.some(isMedicineProject))
+  const batchProjectMode = !ticket && (medicineMode || form.projectName === '2027黑珍珠跨年游船')
   const selectableProjects = selectableCatalogue(projectOptions ?? projects, ticket?.projectId)
   const independentLedgerProject = isIndependentLedgerProject(form.projectName)
 
@@ -151,7 +152,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
     }
     setWarning(null); setError(''); setForm(next)
     const selected = projects.find(row => row.id === next.projectId)
-    setMedicineLines(!ticket && selected && isMedicineProject(selected) ? [{ ...createMedicineLine(selected), personCount: next.personCount ?? 1, amountBasis: next.amountBasis ?? resolveProjectRules(selected).defaultAmountBasis, agentPriceThb: next.agentPriceThb, costThb: next.costThb }] : [])
+    setMedicineLines(!ticket && selected && (isMedicineProject(selected) || next.projectName === '2027黑珍珠跨年游船') ? [{ ...createMedicineLine(selected), personCount: next.personCount ?? 1, amountBasis: next.amountBasis ?? resolveProjectRules(selected).defaultAmountBasis, agentPriceThb: next.agentPriceThb, costThb: next.costThb }] : [])
   }
 
   const requestCancel = () => {
@@ -182,7 +183,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
         }
         const inputs = buildMedicineTicketInputs(form, medicineLines, projects)
         const checks = inputs.map(input => ticketWarnings(input, projects.find(row => row.id === input.projectId), knownTickets))
-        const messages = checks.flatMap((check, index) => check.messages.map(message => `${inputs[index].subItemName || '药品子项'}：${message}`))
+        const messages = checks.flatMap((check, index) => check.messages.map(message => `${inputs[index].subItemName || '项目子项'}：${message}`))
         const key = JSON.stringify(checks.map(check => check.key))
         if (messages.length && acknowledgedKey !== key) { setWarning({ messages, key }); return }
         entries = inputs.map(input => ({ input, operationId: createId() }))
@@ -199,7 +200,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
   }
 
   const attemptSave = async (acknowledgedKey?: string) => {
-    if (medicineMode) { await attemptMedicineSave(acknowledgedKey); return }
+    if (batchProjectMode) { await attemptMedicineSave(acknowledgedKey); return }
     if (saveLock.current || fillLock.current) return
     setError('')
     const supplierName = form.supplierName.trim()
@@ -278,8 +279,8 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
           if (details) details.open = true
         }} onSubmit={event => { event.preventDefault(); void attemptSave() }}>
           {!ticket && <TicketQuickFill projects={selectableProjects} current={form} disabled={saving || pendingMedicineSave} onBusyChange={onFillBusy} onFill={applyFilledForm} onShow69={onShow69} onBoxing={onBoxing} />}
-          {medicineMode && <section className="ticket-order-summary" aria-label="订单核对摘要"><p><strong>{form.guestName?.trim() || '姓名未填写'}</strong> · {form.issueDate.replaceAll('-', '/')}</p><p>药品 · 已选 {medicineLines.length} 项，各子项数量和利润分别统计。</p></section>}
-          {!medicineMode && form.projectId && <section className={`ticket-order-summary${amountsComplete && profit < 0 ? ' is-loss' : ''}`} aria-label="订单核对摘要">
+          {batchProjectMode && <section className="ticket-order-summary" aria-label="订单核对摘要"><p><strong>{form.guestName?.trim() || '姓名未填写'}</strong> · {form.issueDate.replaceAll('-', '/')}</p><p>{medicineMode ? '药品' : form.projectName} · 已选 {medicineLines.length} 项，各子项分别填写数量和金额，一次保存。</p></section>}
+          {!batchProjectMode && form.projectId && <section className={`ticket-order-summary${amountsComplete && profit < 0 ? ' is-loss' : ''}`} aria-label="订单核对摘要">
             <p><strong>{form.guestName?.trim() || '姓名未填写'}</strong> · {form.issueDate.replaceAll('-', '/')} · {form.personCount == null ? `${countLabel}未填写` : `${formatNumber(form.personCount)}${quantityLabels(form).unit}`}</p>
             <p className="ticket-order-project">{form.projectName}{form.subItemName ? ` · ${form.subItemName}` : ''}</p>
             <p className="ticket-order-basis">供货商：{form.supplierName?.trim() || '待选择'}</p>
@@ -294,20 +295,20 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
             <input type="date" value={form.issueDate} onChange={(event) => update('issueDate', event.target.value)} required />
           </label>
           <label>客户姓名 <span className="muted">（可选）</span><input value={form.guestName ?? ''} maxLength={100} onChange={event => update('guestName', event.target.value)} /></label>
-          {!medicineMode && <PersonCountField quantityUnit={form.quantityUnit} value={form.personCount} allowUnknown={Boolean(ticket && ticket.personCount == null && !perPerson)} multiplyAmounts={perPerson} onChange={(value) => update('personCount', value)} />}
+          {!batchProjectMode && <PersonCountField quantityUnit={form.quantityUnit} value={form.personCount} allowUnknown={Boolean(ticket && ticket.personCount == null && !perPerson)} multiplyAmounts={perPerson} onChange={(value) => update('personCount', value)} />}
           {ticket && !perPerson && <p className="sheet-copy">旧记录保留原总额；如切换为按{countLabel}计算，请先核对并填写{single}金额。</p>}
           <ProjectPicker projects={selectableProjects} recent={ticket ? [] : recentProjectOptions(selectableProjects, knownTickets)} form={form}
             selectedOptionIds={medicineMode ? medicineLines.map(line => line.projectId) : []}
             renderOptions={medicineMode ? choices => <MedicineItemsField projects={choices} lines={medicineLines} disabled={saving || filling || pendingMedicineSave} onChange={lines => { if (saveLock.current || fillLock.current || pendingMedicineSave) return; setMedicineLines(lines); setWarning(null); setError('') }} /> : undefined}
             onName={name => selectProject(current => chooseProject(current, selectableProjects, name))}
             onOption={(id, name) => selectProject(current => chooseProjectOption({ ...current, projectName: name ?? current.projectName }, selectableProjects, id))} />
-          {!medicineMode && (manualSupplier ? <label>供货商<select value={form.supplierName} onChange={event => update('supplierName', event.target.value)} required><option value="">请自行选择供货商</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}</select></label> : form.supplierName && <p className="sheet-copy">供货商：{form.supplierName}（自动带入）</p>)}
-          {!medicineMode && (manualCostPrice ? <p className="sheet-copy">成本不预设，请填写本次{perPerson ? single : '整单'}成本{manualAgentPrice ? '及代理售价' : '；售价已自动带入'}。</p> : manualAgentPrice && <p className="sheet-copy">售价不预设，请填写本次{perPerson ? single : '整单'}售价；成本已自动带入。</p>)}
-          {!medicineMode && independentLedgerProject && form.projectId && <p className="sheet-copy">{isShow79Project(form.projectName) ? '79秀独立记账；请前往79秀页面查看分账。' : `${form.projectName}独立记账。`}不计入主账本日报、月报、年报及排行。</p>}
-          {!medicineMode && !independentLedgerProject && form.projectId && <p className="sheet-copy">结算方式：{ticketSettlementMode(form) === 'monthly' ? '月结（计入所属月报、年报，不计每日概览）' : '日结（计入每日、月度和年度利润）'}{ticket && '；保留此记录原结算归属。'}</p>}
+          {!batchProjectMode && (manualSupplier ? <label>供货商<select value={form.supplierName} onChange={event => update('supplierName', event.target.value)} required><option value="">请自行选择供货商</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}</select></label> : form.supplierName && <p className="sheet-copy">供货商：{form.supplierName}（自动带入）</p>)}
+          {!batchProjectMode && (manualCostPrice ? <p className="sheet-copy">成本不预设，请填写本次{perPerson ? single : '整单'}成本{manualAgentPrice ? '及代理售价' : '；售价已自动带入'}。</p> : manualAgentPrice && <p className="sheet-copy">售价不预设，请填写本次{perPerson ? single : '整单'}售价；成本已自动带入。</p>)}
+          {!batchProjectMode && independentLedgerProject && form.projectId && <p className="sheet-copy">{isShow79Project(form.projectName) ? '79秀独立记账；请前往79秀页面查看分账。' : `${form.projectName}独立记账。`}不计入主账本日报、月报、年报及排行。</p>}
+          {!batchProjectMode && !independentLedgerProject && form.projectId && <p className="sheet-copy">结算方式：{ticketSettlementMode(form) === 'monthly' ? '月结（计入所属月报、年报，不计每日概览）' : '日结（计入每日、月度和年度利润）'}{ticket && '；保留此记录原结算归属。'}</p>}
           {form.entryMode === 'profit_only' && <p className="sheet-copy">{perPerson ? '只填写单人返佣利润，系统按人数计算返佣总额。' : '只填写本次返佣总额，不填写售价或成本。'}请勿重复录入已统计的项目利润。</p>}
           {projects.length === 0 && <button className="inline-action" type="button" onClick={onManageSuppliers}>还没有项目价格，去录入</button>}
-          {!medicineMode && (form.entryMode === 'profit_only' ? <label>{perPerson ? '单人返佣利润（THB）' : '返佣总额（THB）'}<input inputMode="decimal" type="number" min="0" step="0.01" value={form.manualProfitThb ?? ''} onChange={(event) => update('manualProfitThb', event.target.value === '' ? null : Number(event.target.value))} required /></label> : <div className="form-grid">
+          {!batchProjectMode && (form.entryMode === 'profit_only' ? <label>{perPerson ? '单人返佣利润（THB）' : '返佣总额（THB）'}<input inputMode="decimal" type="number" min="0" step="0.01" value={form.manualProfitThb ?? ''} onChange={(event) => update('manualProfitThb', event.target.value === '' ? null : Number(event.target.value))} required /></label> : <div className="form-grid">
             <label>
               {perPerson ? `${single}代理售价（THB）` : '代理售价总额（THB）'}
               <input inputMode="decimal" min="0" step="0.01" type="number" value={Number.isFinite(form.agentPriceThb) ? form.agentPriceThb : ''} onChange={(event) => update('agentPriceThb', event.target.value === '' ? Number.NaN : Number(event.target.value))} required />
@@ -317,7 +318,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
               <input inputMode="decimal" min="0" step="0.01" type="number" value={Number.isFinite(form.costThb) ? form.costThb : ''} onChange={(event) => update('costThb', event.target.value === '' ? Number.NaN : Number(event.target.value))} required />
             </label>
           </div>)}
-          {!medicineMode && form.entryMode !== 'profit_only' && amountsComplete && <p className="sheet-copy">总售价 {formatThb(totals.agentPriceThb)} · 总成本 {formatThb(totals.costThb)}</p>}
+          {!batchProjectMode && form.entryMode !== 'profit_only' && amountsComplete && <p className="sheet-copy">总售价 {formatThb(totals.agentPriceThb)} · 总成本 {formatThb(totals.costThb)}</p>}
           {ticket && !ticket.issueTime && <p className="muted">旧记录未记录时间，可在“更多设置”中手动补填。</p>}
           <details className="ticket-more-settings" ref={moreSettingsRef}>
             <summary>更多设置 · 时间 / 计价方式 / 备注</summary>
@@ -343,7 +344,7 @@ export function TicketForm({ ticket, projects, projectOptions, suppliers = [], k
           {warning && <SaveWarning messages={warning.messages} saving={saving || filling} onBack={() => setWarning(null)} onContinue={() => void attemptSave(warning.key)} />}
           {!warning && <div className="sheet-actions">
             <button className="secondary-button" type="button" disabled={saving} onClick={requestCancel}>取消</button>
-            <button className="primary-button" type="submit" disabled={saving || filling}>{saving ? '保存中…' : cloudLoginRequired ? '登录后保存' : pendingMedicineSave ? '重试本次保存' : '保存记录'}</button>
+            <button className="primary-button" type="submit" disabled={saving || filling}>{saving ? '保存中…' : cloudLoginRequired ? '登录后保存' : pendingMedicineSave ? '重试本次保存' : batchProjectMode ? '保存全部子项' : '保存记录'}</button>
           </div>}
           </div>
         </form>
@@ -1015,7 +1016,7 @@ export default function App() {
     try { await refresh() } catch { refreshed = false }
     if (epoch !== accountEpochRef.current) return
     setFormOpen(false)
-    setToast(refreshed ? `${saved.length} 项药品明细已保存，数量和利润已分别统计。` : '药品明细已全部保存；页面刷新未完成，请同步核对，无需再次保存。')
+    setToast(refreshed ? `${saved.length} 项子项明细已一次保存，数量和利润分别统计。` : '子项明细已全部保存；页面刷新未完成，请同步核对，无需再次保存。')
     void synchronise()
   }
 
