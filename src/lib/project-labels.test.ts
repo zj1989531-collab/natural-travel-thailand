@@ -14,11 +14,19 @@ describe('project label cleanup without financial changes', () => {
   it.each([
     ['89成人秀', '89秀'], ['99成人秀', '99秀'], ['普通票（成人）', '普通票'],
     ['普通票 ( 成人 )', '普通票'], ['门票＋自助餐 · 成人', '门票＋自助餐'],
-    ['成人票', '票'], ['1楼靠窗成人票', '1楼靠窗票'], ['成人', ''],
+    ['成人票', '票'], ['1楼靠窗成人票', '1楼靠窗票'], ['成人', '成人'],
     ['儿童票', '儿童票'], ['成人课程成人套餐', '课程套餐']
   ])('renames %s to %s idempotently', (oldName, newName) => {
     expect(cleanProjectLabel(oldName)).toBe(newName)
     expect(cleanProjectLabel(cleanProjectLabel(oldName))).toBe(newName)
+  })
+  it('keeps a standalone adult sub-item visible in the ticket picker', () => {
+    const adult = { ...project, id: 'adult-project', name: '2027黑珍珠跨年游船', normalizedName: '2027黑珍珠跨年游船', subItemName: '成人', normalizedSubItemName: '成人' }
+    const child = { ...adult, id: 'child-project', subItemName: '儿童', normalizedSubItemName: '儿童' }
+    const shownAdult = projectDisplay(adult)
+    const choices = [shownAdult, projectDisplay(child)]
+    expect(shownAdult.subItemName).toBe('成人')
+    expect(projectOptionLabel(shownAdult, choices)).toBe('成人')
   })
   it('preserves IDs, suppliers, pricing, notes and historical storage snapshots', () => {
     const shownProject = projectDisplay(project)
