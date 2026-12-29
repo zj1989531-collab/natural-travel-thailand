@@ -219,19 +219,20 @@ async function ticketsWithCurrentRefunds(tickets: TicketRecord[], owner: LedgerO
   return attachRefunds(tickets, refunds)
 }
 
-// Prepare all medicine rows before starting a write transaction. Catalogue and
-// account versions are checked again by the atomic IndexedDB batch operation.
+// Prepare every selected subitem before the atomic local batch write.
 function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, supplier: Supplier, owner: LedgerOwnerContext): TicketRecord {
   const input = entry.input
-  if (!isMedicineProject(project) || isProjectArchived(project) || project.userId !== owner.userId || supplier.userId !== owner.userId || supplier.id !== project.supplierId) throw new Error('请选择当前账号已录入的药品商品套餐。')
-  if (typeof input.supplierName !== 'string' || normalizeSupplier(input.supplierName) !== normalizeSupplier(supplier.name) || typeof input.projectName !== 'string' || cleanProjectLabel(input.projectName) !== cleanProjectLabel(project.name) || typeof input.subItemName !== 'string' || cleanProjectLabel(input.subItemName) !== cleanProjectLabel(project.subItemName)) throw new Error('药品套餐或供货商已变化，请重新选择后保存。')
+  if (isProjectArchived(project) || project.userId !== owner.userId || supplier.userId !== owner.userId || supplier.id !== project.supplierId) throw new Error('请选择当前账号已启用的项目子项。')
+  if (typeof input.supplierName !== 'string' || normalizeSupplier(input.supplierName) !== normalizeSupplier(supplier.name) || typeof input.projectName !== 'string' || cleanProjectLabel(input.projectName) !== cleanProjectLabel(project.name) || typeof input.subItemName !== 'string' || cleanProjectLabel(input.subItemName) !== cleanProjectLabel(project.subItemName)) throw new Error('项目子项或供货商已变化，请重新选择后保存。')
+  if (project.entryMode === 'profit_only') throw new Error('仅录利润的项目不能与普通售价项目批量录入。')
   if (!isValidCalendarDate(input.issueDate)) throw new Error('请填写有效的出票日期。')
   if ((input.guestName ?? '').trim().length > 100) throw new Error('客户姓名最多100个字符。')
   if (!input.issueTime || !isValidIssueTime(input.issueTime)) throw new Error('请填写有效的曼谷时间（HH:mm）。')
-  if (input.personCount == null || !isValidPersonCount(input.personCount)) throw new Error('药品数量必须是大于或等于1的整数。')
+  if (input.personCount == null || !isValidPersonCount(input.personCount)) throw new Error('数量必须是大于或等于1的整数。')
   const rules = resolveProjectRules(project)
   validateProjectRules({ defaultAmountBasis: input.amountBasis ?? rules.defaultAmountBasis, settlementMode: rules.settlementMode })
-  if (project.manualAgentPrice && !Number.isFinite(input.agentPriceThb)) throw new Error('请填写每项药品的实际售价。')
+  if (project.manualAgentPrice && !Number.isFinite(input.agentPriceThb)) throw new Error('请填写每个子项的实际售价。')
+  if (project.manualCostPrice && !Number.isFinite(input.costThb)) throw new Error('请填写每个子项的实际成本。')
   validateAmountPrecision([input.agentPriceThb, input.costThb])
   const timestamp = nextModifiedAt(project.updatedAt, supplier.updatedAt)
   const ticket: TicketRecord = {
@@ -239,7 +240,7 @@ function stageMedicineTicket(entry: MedicineTicketEntry, project: Project, suppl
     issueDate: input.issueDate, issueTime: input.issueTime, personCount: input.personCount,
     supplierId: supplier.id, supplierName: supplier.name, projectId: project.id,
     projectName: cleanProjectLabel(project.name), subItemName: cleanProjectLabel(project.subItemName),
-    quantityUnit: 'item', entryMode: 'standard', manualProfitThb: null,
+    quantityUnit: project.quantityUnit ?? 'person', entryMode: project.entryMode ?? 'standard', manualProfitThb: null,
     amountBasis: input.amountBasis ?? rules.defaultAmountBasis, settlementMode: rules.settlementMode,
     agentPriceThb: input.agentPriceThb, costThb: input.costThb, note: input.note.trim(),
     createdAt: timestamp, updatedAt: timestamp, deletedAt: null, syncStatus: statusForWrite()
