@@ -2,6 +2,7 @@ import type { Project, TicketRecord } from '../types'
 import { normalizeSupplier } from './format'
 
 export const cleanProjectLabel = (value: string): string => {
+  if (value.trim() === '成人') return '成人'
   if (!value.includes('成人')) return value
   return value.replaceAll('成人', '')
     .replace(/（\s*）|\(\s*\)|【\s*】/g, '')
