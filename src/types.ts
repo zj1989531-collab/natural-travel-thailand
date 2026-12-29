@@ -43,6 +43,7 @@ export interface Project {
 }
 
 export interface TicketRecord {
+  orderGroupId?: string | null
   guestName?: string
   settlementMode?: SettlementMode | null
   quantityUnit?: QuantityUnit
@@ -70,6 +71,7 @@ export interface TicketRecord {
 }
 
 export interface TicketInput {
+  orderGroupId?: string | null
   guestName?: string
   settlementMode?: SettlementMode | null
   quantityUnit?: QuantityUnit
