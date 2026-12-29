@@ -106,8 +106,8 @@ describe('profit statistics', () => {
     expect(bySupplier([commission])[0].profitThb).toBe(150.75)
   })
   it('counts adult and child lines sharing an order group as one order while summing their finances', () => {
-    const adult = makeTicket({ id: 'adult-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '成人', personCount: 2, agentPriceThb: 320, costThb: 200 })
-    const child = makeTicket({ id: 'child-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '儿童', personCount: 1, agentPriceThb: 220, costThb: 120 })
+    const adult = makeTicket({ id: 'adult-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '成人', amountBasis: 'per_person', personCount: 2, agentPriceThb: 320, costThb: 200 })
+    const child = makeTicket({ id: 'child-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '儿童', amountBasis: 'per_person', personCount: 1, agentPriceThb: 220, costThb: 120 })
     const summary = { count: 1, agentPriceThb: 860, costThb: 520, profitThb: 340 }
     expect(summarise([adult, child])).toEqual(summary)
     expect(bySupplier([adult, child])[0]).toMatchObject(summary)
