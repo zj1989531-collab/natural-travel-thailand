@@ -105,6 +105,14 @@ describe('profit statistics', () => {
     expect(summarise([commission])).toEqual({ count: 0, agentPriceThb: 0, costThb: 0, profitThb: 150.75 })
     expect(bySupplier([commission])[0].profitThb).toBe(150.75)
   })
+  it('counts adult and child lines sharing an order group as one order while summing their finances', () => {
+    const adult = makeTicket({ id: 'adult-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '成人', personCount: 2, agentPriceThb: 320, costThb: 200 })
+    const child = makeTicket({ id: 'child-line', orderGroupId: 'order-black-pearl', projectName: '2027黑珍珠跨年游船', subItemName: '儿童', personCount: 1, agentPriceThb: 220, costThb: 120 })
+    const summary = { count: 1, agentPriceThb: 860, costThb: 520, profitThb: 340 }
+    expect(summarise([adult, child])).toEqual(summary)
+    expect(bySupplier([adult, child])[0]).toMatchObject(summary)
+  })
+
   it('keeps all financial totals and ticket counts unchanged when headcount changes', () => {
     const ticket = makeTicket({ personCount: 5 })
     expect(getProfit(ticket)).toBe(260)
