@@ -11,16 +11,23 @@ export const getProfit = (ticket: Parameters<typeof getTicketAmounts>[0]): numbe
 export const activeTickets = (tickets: TicketRecord[]): TicketRecord[] =>
   tickets.filter((ticket) => !ticket.deletedAt)
 
-export const summarise = (tickets: TicketRecord[]): Summary =>
-  activeTickets(tickets).reduce<Summary>(
-    (total, ticket) => ({
-      count: total.count + (ticket.entryMode === 'profit_only' || getRefundState(ticket).full ? 0 : 1),
-      agentPriceThb: total.agentPriceThb + getTicketAmounts(ticket).agentPriceThb,
-      costThb: total.costThb + getTicketAmounts(ticket).costThb,
-      profitThb: total.profitThb + getProfit(ticket)
-    }),
+export const summarise = (tickets: TicketRecord[]): Summary => {
+  const countedOrders = new Set<string>()
+  return activeTickets(tickets).reduce<Summary>(
+    (total, ticket) => {
+      const orderKey = ticket.orderGroupId ? `group:${ticket.orderGroupId}` : `ticket:${ticket.id}`
+      const countsAsOrder = ticket.entryMode !== 'profit_only' && !getRefundState(ticket).full && !countedOrders.has(orderKey)
+      if (countsAsOrder) countedOrders.add(orderKey)
+      return {
+        count: total.count + Number(countsAsOrder),
+        agentPriceThb: total.agentPriceThb + getTicketAmounts(ticket).agentPriceThb,
+        costThb: total.costThb + getTicketAmounts(ticket).costThb,
+        profitThb: total.profitThb + getProfit(ticket)
+      }
+    },
     { count: 0, agentPriceThb: 0, costThb: 0, profitThb: 0 }
   )
+}
 
 export const ticketsOnDate = (tickets: TicketRecord[], date: string): TicketRecord[] =>
   tickets.filter((ticket) => ticket.issueDate === date)
@@ -53,6 +60,7 @@ export const ticketsInYear = (tickets: TicketRecord[], year: string): TicketReco
 
 export const bySupplier = (tickets: TicketRecord[]): SupplierSummary[] => {
   const groups = new Map<string, SupplierSummary>()
+  const countedOrders = new Map<string, Set<string>>()
 
   activeTickets(tickets).forEach((ticket) => {
     const existing = groups.get(ticket.supplierId) ?? {
@@ -63,7 +71,13 @@ export const bySupplier = (tickets: TicketRecord[]): SupplierSummary[] => {
       costThb: 0,
       profitThb: 0
     }
-    existing.count += ticket.entryMode === 'profit_only' || getRefundState(ticket).full ? 0 : 1
+    const supplierOrders = countedOrders.get(ticket.supplierId) ?? new Set<string>()
+    const orderKey = ticket.orderGroupId ? `group:${ticket.orderGroupId}` : `ticket:${ticket.id}`
+    if (ticket.entryMode !== 'profit_only' && !getRefundState(ticket).full && !supplierOrders.has(orderKey)) {
+      existing.count += 1
+      supplierOrders.add(orderKey)
+      countedOrders.set(ticket.supplierId, supplierOrders)
+    }
     existing.agentPriceThb += getTicketAmounts(ticket).agentPriceThb
     existing.costThb += getTicketAmounts(ticket).costThb
     existing.profitThb += getProfit(ticket)
