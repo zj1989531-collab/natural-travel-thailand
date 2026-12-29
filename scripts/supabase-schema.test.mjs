@@ -88,8 +88,7 @@ const productionHistory = [
   '20261016051624_show79_monthly_settlement_journal.sql',
   '20261016074210_fix_actual_refund_date_and_settlement_account_guard.sql',
   '20261017142845_add_manual_project_prices_and_supplier_choice.sql',
-  '20261023123233_canonical_supplier_brand.sql',
-  '20261229100000_ticket_order_group_id.sql'
+  '20261023123233_canonical_supplier_brand.sql'
 ]
 
 test('timestamped migrations provide a deterministic fresh baseline without rewriting production history', async () => {
