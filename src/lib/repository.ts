@@ -236,7 +236,7 @@ function stageProjectBundleTicket(entry: MedicineTicketEntry, project: Project, 
   validateAmountPrecision([input.agentPriceThb, input.costThb])
   const timestamp = nextModifiedAt(project.updatedAt, supplier.updatedAt)
   const ticket: TicketRecord = {
-    id: entry.operationId, userId: owner.userId, guestName: input.guestName?.trim() ?? '',
+    id: entry.operationId, orderGroupId: input.orderGroupId ?? null, userId: owner.userId, guestName: input.guestName?.trim() ?? '',
     issueDate: input.issueDate, issueTime: input.issueTime, personCount: input.personCount,
     supplierId: supplier.id, supplierName: supplier.name, projectId: project.id,
     projectName: cleanProjectLabel(project.name), subItemName: cleanProjectLabel(project.subItemName),
@@ -273,6 +273,7 @@ type CloudTicket = {
   person_count?: number | null
   entry_mode?: EntryMode
   manual_profit_thb?: number | string | null
+  order_group_id?: string | null
   issue_time?: string | null
   id: string
   user_id: string
@@ -405,6 +406,7 @@ const toCloudProject = (project: Project) => ({
 })
 
 const toLocalTicket = (ticket: CloudTicket): TicketRecord => ({
+  orderGroupId: ticket.order_group_id ?? null,
   guestName: ticket.guest_name ?? '',
   settlementMode: ticket.settlement_mode ?? undefined,
   quantityUnit: ticket.quantity_unit ?? 'person',
@@ -431,6 +433,7 @@ const toLocalTicket = (ticket: CloudTicket): TicketRecord => ({
 })
 
 const toCloudTicket = (ticket: TicketRecord) => ({
+  order_group_id: ticket.orderGroupId ?? null,
   guest_name: ticket.guestName ?? '',
   settlement_mode: ticket.settlementMode ?? null,
   quantity_unit: ticket.quantityUnit ?? 'person',
@@ -1081,6 +1084,7 @@ export const ledgerRepository = {
       issueTime: input.issueTime || null,
       manualProfitThb: entryMode === 'profit_only' ? input.manualProfitThb : null,
       id: existing?.id ?? operationId ?? createId(),
+      orderGroupId: input.orderGroupId ?? (existing?.projectId === project.id ? existing.orderGroupId : null),
       userId,
       issueDate: input.issueDate,
       supplierId: nextSupplier.id,
