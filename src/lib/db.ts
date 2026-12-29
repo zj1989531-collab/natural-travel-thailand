@@ -8,7 +8,6 @@ import { buildShow79SettlementState, type Show79SettlementInput, type Show79Sett
 import { AccountChangedError, assertLedgerOwner, ticketOperationKey, type LedgerOwnerContext, type LedgerSettings, type TicketCreateOperation } from './ledger-account'
 import { makeSyncConflict, meaningfulRecordChanged, shouldArchiveRemoteConflict, type SyncConflictRecord, type SyncConflictSource, type SyncConflictTable } from './sync-conflicts'
 import { createId } from './format'
-import { isMedicineProject } from './medicine-batch'
 
 interface SyncBaseRecord {
   id: string
@@ -276,7 +275,7 @@ export const db = {
         if (current && (current.userId !== owner.userId || meaningfulRecordChanged(current, ticket))) throw new Error('此药品提交编号已有其他记录，请重新打开新增记录。')
         const project = ticket.projectId ? await tx.objectStore('projects').get(ticket.projectId) : undefined
         const supplier = await tx.objectStore('suppliers').get(ticket.supplierId)
-        if (!project || !supplier || project.userId !== owner.userId || supplier.userId !== owner.userId || project.mergedIntoId || supplier.mergedIntoId || !isMedicineProject(project) || project.supplierId !== supplier.id || project.updatedAt !== row.projectUpdatedAt || supplier.updatedAt !== row.supplierUpdatedAt) throw new Error('药品套餐或供货商已变化，请刷新后重新核对。')
+        if (!project || !supplier || project.userId !== owner.userId || supplier.userId !== owner.userId || project.mergedIntoId || supplier.mergedIntoId || project.isArchived === true || project.supplierId !== supplier.id || project.updatedAt !== row.projectUpdatedAt || supplier.updatedAt !== row.supplierUpdatedAt) throw new Error('药品套餐或供货商已变化，请刷新后重新核对。')
         // A retry may acknowledge an unchanged existing original, including its
         // refund history, but must never replace that original with a new draft.
         const history = await tx.objectStore('ticket_refunds').index('by-ticket-id').getAll(ticket.id)
