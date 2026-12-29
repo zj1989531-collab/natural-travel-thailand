@@ -169,6 +169,15 @@ describe('formatted ledger reports', () => {
     expect(manual.recordedPeople).toBe(0)
   })
 
+  it('reports adult and child line details as one effective order', () => {
+    const adult = ticket('adult-line', { orderGroupId: 'black-pearl-order', projectName: '2027黑珍珠跨年游船', subItemName: '成人', amountBasis: 'per_person', personCount: 2, agentPriceThb: 320, costThb: 200 })
+    const child = ticket('child-line', { orderGroupId: 'black-pearl-order', projectName: '2027黑珍珠跨年游船', subItemName: '儿童', amountBasis: 'per_person', personCount: 1, agentPriceThb: 220, costThb: 120 })
+    const report = buildReport([adult, child], query())
+    expect(report.counts).toEqual({ accountingRecordCount: 2, effectiveOrderCount: 1, refundedOrderCount: 0 })
+    expect(report.summary).toEqual({ count: 1, agentPriceThb: 860, costThb: 520, profitThb: 340 })
+    expect(report.quantity).toMatchObject({ recordCount: 2, peopleCount: 3 })
+  })
+
   it('uses consistent accounting, effective-order and refunded-order counts without changing financial totals', () => {
     const refundFor = (ticketId: string, full = false, cancelled = false) => ({
       id: `refund-${ticketId}`, ticketId, userId: 'test-user', personCount: full ? 3 : 1, isFull: full,
