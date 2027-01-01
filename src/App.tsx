@@ -1314,10 +1314,9 @@ export default function App() {
 
           <SummaryPanel title="今日概览" subtitle="TODAY" tickets={ticketsForDailyStats(tickets, today)} note="按记录保存的结算方式统计；不含69秀、79秀、泰拳、格兰岛一日游、东方嘉年华独立记录及其他月结返佣项目。" />
           <SummaryPanel title="本月月报" subtitle={`${monthRange.start} — ${monthRange.end}`} tickets={ticketsInMonth(tickets, month)} note="按出票日期统计每月1日至月底，包含其他月结返佣；不含69秀、79秀、泰拳、格兰岛一日游、东方嘉年华独立记录。" />
-          <section className="dashboard-actions" aria-label="首页快捷操作">
-            {financialAccountId && ledgerAccess?.canWrite !== false && <button className="secondary-button full-width" type="button" onClick={() => setConflictsOpen(true)}>同步冲突备份与预览</button>}
-            <button className="secondary-button full-width" type="button" onClick={() => setView('reports')}>查看完整报表、年度统计与导出</button>
-          </section>
+          {financialAccountId && ledgerAccess?.canWrite !== false && !syncConflicts.length && <section className="dashboard-actions" aria-label="首页快捷操作">
+            <button className="secondary-button full-width" type="button" onClick={() => setConflictsOpen(true)}>同步冲突备份与预览</button>
+          </section>}
 
           {installPrompt && <button className="install-banner" type="button" onClick={() => void install()}><span>⇩</span> 添加到手机桌面，像 App 一样使用</button>}
         </> : monthlyView ? <Suspense fallback={<DeferredPage label="月结账本" />}><MonthlyTicketsView selected={monthlyChannel} onSelect={channel => { setShow69Draft(undefined); setShow79Draft(undefined); setBoxingDraft(undefined); setMonthlyStandardDraft(undefined); setView(channel) }} onBack={() => setView('dashboard')}>
@@ -1329,7 +1328,7 @@ export default function App() {
         </MonthlyTicketsView></Suspense> : view === 'reports' ? <Suspense fallback={<DeferredPage label="报表" />}><ReportView tickets={tickets} suppliers={suppliers} projects={projects} onExportLedger={() => void exportTicketsToXlsx(mainTickets)} ledgerCount={activeTickets(mainTickets).length} /></Suspense> : <>
           <section className="records-heading">
             <div><p className="eyebrow">全部有效记录</p><h1>出票记录</h1></div>
-            {!readOnly && <div className="heading-actions"><button className="secondary-button small" type="button" onClick={() => setSupplierSheetOpen(true)}>供货商</button><button className="primary-button small" type="button" onClick={openNewForm}>＋ 新增</button></div>}
+            {!readOnly && <div className="heading-actions"><button className="secondary-button small" type="button" onClick={() => setSupplierSheetOpen(true)}>供货商</button></div>}
           </section>
           <section className="filters">
             <input type="search" aria-label="搜索客户、项目、套餐或供货商" placeholder="搜索客户、项目、套餐或供货商" value={query} onChange={(event) => setQuery(event.target.value)} />

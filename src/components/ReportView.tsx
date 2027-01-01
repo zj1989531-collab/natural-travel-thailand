@@ -149,7 +149,7 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
       {query.mode === 'day' && <label>报表日期<input type="date" value={query.date} onChange={(event) => update('date', event.target.value)} /></label>}
       {query.mode === 'month' && <label>报表月份<input type="month" value={query.month} onChange={(event) => update('month', event.target.value)} /></label>}
       {query.mode === 'range' && <><label>开始日期<input type="date" value={query.startDate} onChange={(event) => update('startDate', event.target.value)} /></label><label>结束日期<input type="date" value={query.endDate} onChange={(event) => update('endDate', event.target.value)} /></label></>}
-      <label>查询项目<select value={query.projectName ?? ''} onChange={(event) => selectProject(event.target.value)}><option value="">全部项目</option>{monthlyLedgers.map(item => <option key={item.name} value={item.name}>{item.label + '月报'}（独立）</option>)}{names.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+      {!ledger && <label>查询项目<select value={query.projectName ?? ''} onChange={(event) => selectProject(event.target.value)}><option value="">全部项目</option>{names.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>}
       <label>报表供货商<select value={query.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">全部供货商</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
       <label>客户姓名<input type="search" value={query.guestName ?? ''} onChange={(event) => update('guestName', event.target.value)} placeholder="输入姓名查询，可输入部分姓名" /></label>
     </section>

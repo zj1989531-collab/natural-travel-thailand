@@ -249,13 +249,13 @@ export function Show79View({ readOnly = false, accountId, initialInput, tickets,
   }
 
   return <section className="show79-view">
-    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>79秀</h1></div>{!readOnly && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
-    <p className="sheet-copy">79秀的订单、人数和利润独立统计，不计入主账本日报、月报、年报及排行。</p>
-    <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>报表月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
+    <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>79秀</h1></div>{!readOnly && showProjects.length > 0 && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
+
+    <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>订单与分账月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
     {result.error && <p role="alert" className="form-error">{result.error}</p>}
     {report && <>
-      <div className="show79-metrics"><div><span>当日人数 · {date.replaceAll('-', '/')}</span><strong>{report.dayPeople} 人</strong>{report.dayUnknown > 0 && <small>另有{report.dayUnknown}笔人数未填</small>}</div><div><span>月人数 · {month.replace('-', '/')}</span><strong>{report.monthPeople} 人</strong>{report.monthUnknown > 0 && <small>另有{report.monthUnknown}笔人数未填</small>}</div><div><span>月实际利润</span><strong>{formatThb(report.profitThb)}</strong></div><div><span>月订单数</span><strong>{report.records.length} 单</strong></div></div>
-      <section className="show79-split"><h2>月度分账</h2><p>{month} · 按实际利润分成</p><div><span>jimmy · 40%</span><strong>{formatThb(report.jimmyThb)}</strong></div><div><span>大狗二狗合计 · 60%</span><strong>{formatThb(report.partnersThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small><button type="button" className="secondary-button" onClick={() => void exportShow79ToXlsx(tickets, date, month, settlements).catch(() => setError('导出失败，请重试。'))}>导出当月订单及分账 Excel</button></section>
+      
+      <details className="show79-split"><summary style={{cursor: 'pointer', lineHeight: '44px'}}>月度分账 · {month}</summary><div><span>jimmy · 40%</span><strong>{formatThb(report.jimmyThb)}</strong></div><div><span>大狗二狗合计 · 60%</span><strong>{formatThb(report.partnersThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small><button type="button" className="secondary-button" onClick={() => void exportShow79ToXlsx(tickets, date, month, settlements).catch(() => setError('导出失败，请重试。'))}>导出当月订单及分账 Excel</button></details>
       {onSaveSettlement && <Show79SettlementPanel readOnly={readOnly} key={month} accountId={accountId} tickets={tickets} records={settlements} financialReviewMessage={settlementReviewMessage} month={month} onSave={onSaveSettlement} />}
     </>}
     {!readOnly && <section className="show79-entry"><h2>{editing ? '编辑79秀订单' : '生成确认单 / 新增订单'}</h2><p className="sheet-copy" role="status">{editing ? '正在编辑已记账订单；修改保存前，手填预览不代表修改已记账。' : '当前填写内容未记账；预览图片不会保存订单。'}</p>

@@ -73,8 +73,9 @@ describe('online formatted report preview', () => {
     const tickets = projects.map(project => ({ ...record, id: project.id, projectName: project.name }))
     const html = renderToStaticMarkup(<ReportView tickets={tickets} suppliers={[]} projects={projects} />)
     expect(html).toContain('>69秀月报</button>')
-    expect(html).toContain('<option value="69秀">')
-    for (const name of ['79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华']) expect(html).toContain(`<option value="${name}">`)
+    expect(html).not.toContain('<option value="69秀">')
+    for (const name of ['79秀', '泰拳', '格兰岛', '嘉年华']) expect(html).toContain(`>${name}月报</button>`)
+    for (const name of ['79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华']) expect(html).not.toContain(`<option value="${name}">`)
     expect(html).toContain('<option value="普通门票">')
   })
 

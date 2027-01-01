@@ -8,7 +8,6 @@ import { parseTicketCommand } from '../lib/ticket-command'
 import { isCarnivalProject, isKohLarnDayTripProject } from '../lib/project-rules'
 import { createMonthlyTicketSnapshot } from '../lib/monthly-ticket-snapshot'
 import { getTicketAmounts, getOriginalTicketAmounts } from '../lib/ticket-amounts'
-import { getRefundState } from '../lib/refunds'
 import './Show69View.css'
 
 interface Props {
@@ -203,16 +202,14 @@ export function Show69View({ readOnly = false, kind = 'show69', accountId, initi
     }
   }
   const report = useMemo(() => {
-    if (!isValidCalendarDate(date) || !isValidCalendarDate(`${month}-01`)) return { dayRecords: [], records: [], dayPeople: 0, monthPeople: 0, dayUnknown: 0, monthUnknown: 0, profitThb: 0, error: '请选择有效的日期和月份。' }
+    if (!isValidCalendarDate(date) || !isValidCalendarDate(`${month}-01`)) return { dayRecords: [], records: [], profitThb: 0, error: '请选择有效的日期和月份。' }
     const matching = kind === 'boxing' ? isBoxingProject : kind === 'kohlarn' ? isKohLarnDayTripProject : kind === 'carnival' ? isCarnivalProject : isShow69Project
     const all = tickets.filter(ticket => !ticket.deletedAt && matching(ticket.projectName) && isValidCalendarDate(ticket.issueDate))
     const sort = (rows: TicketRecord[]) => rows.sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
     const dayRecords = sort(all.filter(ticket => ticket.issueDate === date))
     const records = sort(all.filter(ticket => ticket.issueDate.startsWith(`${month}-`)))
-    const people = (rows: TicketRecord[]) => rows.reduce((sum, ticket) => sum + (ticket.entryMode === 'profit_only' ? 0 : getRefundState(ticket).remainingPeople ?? 0), 0)
-    const unknown = (rows: TicketRecord[]) => rows.filter(ticket => ticket.entryMode !== 'profit_only' && getRefundState(ticket).remainingPeople == null).length
     const profitThb = records.reduce((sum, ticket) => sum + Math.round(getTicketAmounts(ticket).profitThb * 100), 0) / 100
-    return { dayRecords, records, dayPeople: people(dayRecords), monthPeople: people(records), dayUnknown: unknown(dayRecords), monthUnknown: unknown(records), profitThb, error: '' }
+    return { dayRecords, records, profitThb, error: '' }
   }, [tickets, kind, date, month])
   const records = (dayOnly ? report.dayRecords : report.records)?.filter(ticket => !search.trim() || `${ticket.guestName ?? ''} ${ticket.note}`.toLowerCase().includes(search.trim().toLowerCase())) ?? []
   const xiaopangShareThb = Math.round(report.profitThb * 50) / 100
@@ -227,10 +224,10 @@ export function Show69View({ readOnly = false, kind = 'show69', accountId, initi
 
   return <section className="show79-view show69-view">
     <div className="records-heading"><div><p className="eyebrow">独立账本 · THB · 曼谷时间</p><h1>{title}</h1></div>{!readOnly && onManageProjects && <button type="button" className="secondary-button small" onClick={onManageProjects}>供货商 / 套餐</button>}</div>
-    <p className="sheet-copy">{title}的订单、人数和利润独立统计，不计入主账本日报、月报、年报及排行。</p>
-    <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>报表月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
+
+    <div className="show79-filters"><label>查询日期<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label><label>订单与分账月份<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>
     {report.error && <p role="alert" className="form-error">{report.error}</p>}
-    {!report.error && <><div className="show79-metrics" aria-label={`${title}统计`}><div><span>当日人数 · {date.replaceAll('-', '/')}</span><strong>{report.dayPeople} 人</strong>{report.dayUnknown > 0 && <small>另有{report.dayUnknown}笔人数未填</small>}</div><div><span>月人数 · {month.replaceAll('-', '/')}</span><strong>{report.monthPeople} 人</strong>{report.monthUnknown > 0 && <small>另有{report.monthUnknown}笔人数未填</small>}</div><div><span>月实际利润</span><strong>{formatThb(report.profitThb)}</strong></div><div><span>月订单数</span><strong>{report.records.length} 单</strong></div></div>{hasMonthlySplit && <section className="show79-split" aria-label={`${title}月度分账`}><h2>月度分账</h2><p>{month} · 按实际利润分成</p><div><span>小胖 · 50%</span><strong>{formatThb(xiaopangShareThb)}</strong></div><div><span>大狗二狗合计 · 50%</span><strong>{formatThb(partnersShareThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small></section>}</>}
+    {!report.error && <>{hasMonthlySplit && <details className="show79-split" aria-label={`${title}月度分账`}><summary style={{cursor: 'pointer', lineHeight: '44px'}}>月度分账 · {month}</summary><div><span>小胖 · 50%</span><strong>{formatThb(xiaopangShareThb)}</strong></div><div><span>大狗二狗合计 · 50%</span><strong>{formatThb(partnersShareThb)}</strong></div><small>按当月净利润统一计算，保留两位小数；退票回算原记录月份。此处为分账计算，不会自动转账。</small></details>}</>}
     {!readOnly && <section className="show79-entry"><h2>{editing ? `编辑${title}订单` : `新增${title}订单`}</h2>
       {!editing && <div className="show79-command">
         <label>一键填写信息<textarea ref={commandRef} rows={4} disabled={busy || Boolean(pendingSave)} value={command} aria-invalid={Boolean(commandError)} aria-describedby={commandHelpId} placeholder={`${title}记录格式\n日期：10月23\n名字（所有人）：韩廷富,邵建华,江华兴\n人数：3${kind === 'boxing' ? '\n票种：亚洲人' : requiresPackage ? '\n套餐：C' : ''}`} onChange={event => { cancelPaste(); setCommand(event.target.value); setCommandError(''); setCommandMessage('') }} onPaste={event => {
