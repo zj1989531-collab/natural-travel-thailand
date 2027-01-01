@@ -1,3 +1,4 @@
+import { agencyMonthly } from './agency-monthly'
 import { describe, expect, it } from 'vitest'
 import type { TicketRecord } from '../types'
 import { buildReport, reportShortcutQuery, type ReportQuery } from './reports'
@@ -250,4 +251,10 @@ it.each(['69秀', '79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉�
   expect(result.recordedPeople).toBe(3)
   expect(result.summary).toMatchObject({count:1, profitThb:150})
   expect(buildReport(rows,query()).records.map(row=>row.id)).toEqual(['main'])
+})
+
+it('combines 79 profit, regular profit and medicine revenue across ledgers', () => {
+  const result = agencyMonthly([ticket('one'), ticket('two',{projectName:'79秀'}), ticket('med',{projectName:'药品', subItemName:'A'}), ticket('gone',{deletedAt:'2026-10-13'}), ticket('old',{issueDate:'2026-09-30'})], '2026-10')
+  expect(result).toMatchObject({ticketProfit:300, medicineIncome:1950, total:2250, first:1110, second:1140})
+  expect(result.details[2]).toMatchObject({成本:'', 票务利润:'', 收入:1950})
 })

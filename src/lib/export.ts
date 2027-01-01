@@ -258,3 +258,19 @@ export const exportShow79ToXlsx = async (tickets: TicketRecord[], date: string, 
     { data: rows.settlementRecords, name: '分账登记明细', headers: show79SettlementHeaders, moneyColumns: show79SettlementHeaders.filter((key) => key.includes('(THB)')) }
   ], `79秀独立报表_${month}.xlsx`)
 }
+
+export async function exportAgency(r: ReturnType<typeof import('./agency-monthly').agencyMonthly>) {
+  const moneyColumns = ['收入', '成本', '票务利润', '票务利润+药品收入', '小胖 / jimmy', '大狗二狗合计']
+  const totals = { 项目: '合计', '子项 / 套餐': '', 收入: r.projects.reduce((n,p) => n + Math.round(p.收入 * 100), 0) / 100, 成本: r.projects.reduce((n,p) => n + Math.round(Number(p.成本) * 100), 0) / 100, 票务利润: r.ticketProfit, '票务利润+药品收入': r.total }
+  await downloadXlsx([
+    { name: '股东分账', moneyColumns: ['金额'], data: [
+      { 项目: '小胖 / jimmy', 金额: r.first, 说明: '79秀 40%，其他 50%' },
+      { 项目: '大狗二狗合计', 金额: r.second, 说明: '79秀 60%，其他 50%' },
+      { 项目: '总利润', 金额: r.total, 说明: r.month + ' · THB' },
+      { 项目: '票务利润', 金额: r.ticketProfit, 说明: '不含药品' },
+      { 项目: '药品收入', 金额: r.medicineIncome, 说明: '只计收入' }
+    ] },
+    { name: '项目汇总', moneyColumns, data: [...r.projects, { ...totals, '小胖 / jimmy': r.first, 大狗二狗合计: r.second }] },
+    { name: '项目套餐明细', moneyColumns, data: [...r.details, totals] }
+  ], '自然旅行社' + Number(r.month.slice(5)) + '月月报.xlsx')
+}

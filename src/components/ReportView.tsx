@@ -8,7 +8,8 @@ import { getEffectivePersonCount } from '../lib/refunds'
 import { isItemQuantity, quantityLabels } from '../lib/quantity'
 import { quantityParts } from '../lib/effective-quantities'
 import { isIndependentLedgerProject } from '../lib/show79'
-import { exportReportToXlsx } from '../lib/export'
+import { agencyMonthly } from '../lib/agency-monthly'
+import { exportAgency, exportReportToXlsx } from '../lib/export'
 import { buildReportCounts } from '../lib/report-counts'
 import './report-mobile.css'
 
@@ -108,6 +109,8 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
     const range = monthDateRange(month)
     return { mode: 'month', month, date: getBangkokDate(), startDate: range.start, endDate: range.end, supplierId: '', projectName: '', guestName: '' }
   })
+  const [agencyMonth, setAgencyMonth] = useState('')
+  const agency = useMemo(() => agencyMonth ? agencyMonthly(tickets, agencyMonth) : null, [agencyMonth, tickets])
   const ledger = monthlyLedgers.find(item => item.name === query.projectName)
   const selectProject = (projectName: string) => setQuery(current => ({
     ...current, projectName,
@@ -137,11 +140,37 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
   }
 
   return <>
-    <section className="records-heading report-screen-heading"><div><p className="eyebrow">{ledger ? '独立账本 · 不计入主账本' : '主账本 · 不含独立账本'}</p><h1>格式化报表</h1></div><div className="heading-actions report-export-actions"><button className="secondary-button small" type="button" disabled={!result.report || exporting} onClick={() => void exportCurrentReport()}>{exporting ? '正在导出…' : '导出当前报表 Excel'}</button>{!ledger && onExportLedger && <button className="secondary-button small" type="button" onClick={onExportLedger}>导出主账本 Excel · {ledgerCount ?? 0}</button>}<button className="secondary-button small" type="button" disabled={!result.report} onClick={() => window.print()}>打印 / 保存 PDF</button></div></section>
     <div className="report-quick-periods" role="group" aria-label="选择账本" style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 105px), 1fr))', gap: 8}}>
-      <button type="button" className={ledger ? 'secondary-button small' : 'primary-button small'} aria-pressed={!ledger} onClick={() => selectProject('')}>主账本</button>
-      {monthlyLedgers.map(item => <button key={item.name} type="button" className={ledger === item ? 'primary-button small' : 'secondary-button small'} aria-pressed={ledger === item} onClick={() => selectProject(item.name)}>{item.label + '月报'}</button>)}
+      <button type="button" className={agency ? 'primary-button small' : 'secondary-button small'} aria-pressed={!!agency} onClick={() => { setAgencyMonth(agencyMonth || lastMonth); setExportError('') }}>全项目月报</button>
+      <button type="button" className={ledger || agency ? 'secondary-button small' : 'primary-button small'} aria-pressed={!agency && !ledger} onClick={() => { setAgencyMonth(''); setExportError(''); selectProject('') }}>主账本</button>
+      {monthlyLedgers.map(item => <button key={item.name} type="button" className={!agency && ledger === item ? 'primary-button small' : 'secondary-button small'} aria-pressed={!agency && ledger === item} onClick={() => { setAgencyMonth(''); setExportError(''); selectProject(item.name) }}>{item.label + '月报'}</button>)}
     </div>
+    {agency ? <section className="report-paper" aria-label="全项目月报">
+      <h2>自然旅行社{Number(agency.month.slice(5))}月月报</h2>
+      <div className="report-quick-periods">
+        <label>报表月份<input type="month" value={agency.month} onChange={e => { if (e.target.value) setAgencyMonth(e.target.value) }} /></label>
+        <button type="button" className="secondary-button small" onClick={() => setAgencyMonth(lastMonth)}>上月</button>
+        <button type="button" className="secondary-button small" onClick={() => setAgencyMonth(currentMonth)}>本月</button>
+        <button type="button" className="primary-button small" disabled={exporting || !agency.projects.length} onClick={async () => {
+          setExporting(true)
+          setExportError('')
+          try { await exportAgency(agency) } catch { setExportError('月报导出失败，请重试。') } finally { setExporting(false) }
+        }}>{exporting ? '正在导出…' : '导出月报 Excel'}</button>
+      </div>
+      {exportError && <p role="alert">{exportError}</p>}
+      {!!agency.pending && <p role="status">有 {agency.pending} 条记录尚未同步，分账前请核对。</p>}
+      {!agency.projects.length ? <p>所选月份暂无订单</p> : <>
+        <h3>总利润 {formatThb(agency.total)}</h3>
+        <p>票务利润 {formatThb(agency.ticketProfit)} ＋ 药品收入 {formatThb(agency.medicineIncome)}</p>
+        <p>小胖 / jimmy {formatThb(agency.first)} · 大狗二狗合计 {formatThb(agency.second)}</p>
+        {agency.projects.map(p => <details key={p.项目} style={{borderTop:'1px solid #ccdcd7',paddingBlock:8}}>
+          <summary style={{cursor:'pointer',minHeight:44}}>{p.项目} · {formatThb(p['票务利润+药品收入'])} · {p.分成比例}</summary>
+          <p>小胖 / jimmy {formatThb(p['小胖 / jimmy'])} · 大狗二狗合计 {formatThb(p.大狗二狗合计)}</p>
+          {agency.details.filter(d => d.项目 === p.项目).map(d => <p key={d['子项 / 套餐']}>{d['子项 / 套餐']} · 收入 {formatThb(Number(d.收入))}{d.成本 !== '' && <> · 成本 {formatThb(Number(d.成本))} · 利润 {formatThb(Number(d.票务利润))}</>}</p>)}
+        </details>)}
+      </>}
+    </section> : <>
+    <section className="records-heading report-screen-heading"><div><p className="eyebrow">{ledger ? '独立账本 · 不计入主账本' : '主账本 · 不含独立账本'}</p><h1>格式化报表</h1></div><div className="heading-actions report-export-actions"><button className="secondary-button small" type="button" disabled={!result.report || exporting} onClick={() => void exportCurrentReport()}>{exporting ? '正在导出…' : '导出当前报表 Excel'}</button>{!ledger && onExportLedger && <button className="secondary-button small" type="button" onClick={onExportLedger}>导出主账本 Excel · {ledgerCount ?? 0}</button>}<button className="secondary-button small" type="button" disabled={!result.report} onClick={() => window.print()}>打印 / 保存 PDF</button></div></section>
     {exportError && <p className="form-error" role="alert">{exportError}</p>}
     <div className="report-quick-periods" role="group" aria-label="快捷报表日期">{!ledger && <button type="button" className="secondary-button small" aria-pressed={query.mode === 'day' && query.date === today} onClick={() => applyShortcut('today')}>今天</button>}<button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === currentMonth} onClick={() => applyShortcut('this-month')}>本月</button><button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === lastMonth} onClick={() => applyShortcut('last-month')}>上月</button></div>
     <section className="report-controls" aria-label="报表筛选">
@@ -157,5 +186,6 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
     {ledger && result.report && <p className="report-note" role="status">{query.month} · {result.report.counts.effectiveOrderCount} 单 · {result.report.recordedPeople} 人 · 利润 {formatThb(result.report.summary.profitThb)}</p>}
     {result.error && <p className="form-error report-error" role="alert">{result.error}</p>}
     {result.report && <ReportPreview report={result.report} supplierName={supplierName} pendingCount={tickets.filter((ticket) => !ticket.deletedAt && (ledger ? ledger.matches(ticket.projectName) : !isIndependentLedgerProject(ticket.projectName)) && ticket.syncStatus !== 'synced').length} generatedAt={generatedAt} />}
+    </>}
   </>
 }
