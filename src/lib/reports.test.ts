@@ -242,10 +242,10 @@ describe('report period shortcuts', () => {
   })
 })
 
-it('keeps 69 monthly sales separate and filters dates and deleted tickets', () => {
-  const show = ticket('show', {projectName: '69秀', settlementMode: 'monthly'})
-  const rows = [show, ticket('main'), {...show,id:'old',issueDate:'2026-09-30'}, {...show,id:'gone',deletedAt:show.createdAt}]
-  const result = buildReport(rows, query({projectName:'69秀'}))
+it.each(['69秀', '79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华'])('isolates %s monthly sales by date and deletion status', (projectName) => {
+  const show = ticket('show', {projectName, settlementMode: 'monthly'})
+  const rows = [show, ticket('main'), ticket('other', {projectName: projectName === '69秀' ? '79秀' : '69秀'}), {...show,id:'old',issueDate:'2026-09-30'}, {...show,id:'gone',deletedAt:show.createdAt}]
+  const result = buildReport(rows, query({projectName}))
   expect(result.records.map(row=>row.id)).toEqual(['show'])
   expect(result.recordedPeople).toBe(3)
   expect(result.summary).toMatchObject({count:1, profitThb:150})

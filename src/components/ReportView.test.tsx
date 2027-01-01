@@ -68,13 +68,13 @@ describe('online formatted report preview', () => {
     expect(html).toContain('<option value="测试项目">')
   })
 
-  it('offers a dedicated 69 monthly report alongside the main ledger', () => {
+  it('offers all independent monthly reports alongside the main ledger', () => {
     const projects: Project[] = ['69秀', '79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华', '普通门票'].map((name, index) => ({ id: `p${index}`, userId: record.userId, name, normalizedName: name, supplierId: record.supplierId, supplierName: record.supplierName, subItemName: '', normalizedSubItemName: '', defaultCostThb: 0, defaultAgentPriceThb: 0, createdAt: record.createdAt, updatedAt: record.updatedAt, syncStatus: 'synced' }))
     const tickets = projects.map(project => ({ ...record, id: project.id, projectName: project.name }))
     const html = renderToStaticMarkup(<ReportView tickets={tickets} suppliers={[]} projects={projects} />)
     expect(html).toContain('>69秀月报</button>')
     expect(html).toContain('<option value="69秀">')
-    for (const name of ['79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华']) expect(html).not.toContain(`<option value="${name}">`)
+    for (const name of ['79秀', 'MAX 泰拳', '格兰岛跟团一日游', '东方嘉年华']) expect(html).toContain(`<option value="${name}">`)
     expect(html).toContain('<option value="普通门票">')
   })
 

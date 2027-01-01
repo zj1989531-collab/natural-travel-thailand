@@ -1,14 +1,23 @@
 import { isShow69Project } from './show69'
 import type { TicketRecord } from '../types'
 import { activeTickets, bySupplier, monthDateRange, summarise } from './stats'
-import { ticketSettlementMode } from './project-rules'
+import { isCarnivalProject, isKohLarnDayTripProject, ticketSettlementMode } from './project-rules'
 import { getEffectivePersonCount, getRefundState } from './refunds'
 import { isItemQuantity } from './quantity'
 import { cleanProjectLabel, ticketDisplay } from './project-labels'
 import { summariseQuantities } from './effective-quantities'
-import { mainLedgerTickets } from './show79'
+import { isBoxingProject } from './boxing'
+import { isShow79Project, mainLedgerTickets } from './show79'
 import { getBangkokDate, isValidCalendarDate } from './format'
 import { buildReportCounts } from './report-counts'
+
+export const monthlyLedgers = [
+  { name: '69秀', label: '69秀', matches: isShow69Project },
+  { name: '79秀', label: '79秀', matches: isShow79Project },
+  { name: 'MAX 泰拳', label: '泰拳', matches: isBoxingProject },
+  { name: '格兰岛跟团一日游', label: '格兰岛', matches: isKohLarnDayTripProject },
+  { name: '东方嘉年华', label: '嘉年华', matches: isCarnivalProject }
+]
 
 export type ReportMode = 'day' | 'month' | 'range' | 'all'
 export interface ReportQuery {
@@ -43,8 +52,8 @@ const isCalendarDate = (value: string) => {
 export const buildReport = (tickets: TicketRecord[], query: ReportQuery) => {
   const guestName = (query.guestName ?? '').trim()
   const guestSearch = guestName.normalize('NFKC').toLocaleLowerCase()
-  const show69 = query.mode === 'month' && query.projectName === '69秀'
-  const active = activeTickets(show69 ? tickets.filter(t => isShow69Project(t.projectName)) : mainLedgerTickets(tickets)).filter((ticket) => isCalendarDate(ticket.issueDate))
+  const ledger = query.mode === 'month' && monthlyLedgers.find(item => item.name === query.projectName)
+  const active = activeTickets(ledger ? tickets.filter(t => ledger.matches(t.projectName)) : mainLedgerTickets(tickets)).filter((ticket) => isCalendarDate(ticket.issueDate))
   const allDates = active.map((ticket) => ticket.issueDate).sort()
   const range = query.mode === 'all' ? { start: allDates[0] ?? query.date, end: allDates.at(-1) ?? query.date }
     : query.mode === 'month' ? monthDateRange(query.month)
@@ -57,7 +66,7 @@ export const buildReport = (tickets: TicketRecord[], query: ReportQuery) => {
     isCalendarDate(ticket.issueDate) && ticket.issueDate >= range.start && ticket.issueDate <= range.end &&
     (!query.supplierId || ticket.supplierId === query.supplierId) &&
     (!guestSearch || (ticket.guestName ?? '').normalize('NFKC').toLocaleLowerCase().includes(guestSearch)) &&
-    (show69 || !query.projectName || cleanProjectLabel(ticket.projectName || '未分类项目') === cleanProjectLabel(query.projectName)))
+    (ledger || !query.projectName || cleanProjectLabel(ticket.projectName || '未分类项目') === cleanProjectLabel(query.projectName)))
     .map(ticketDisplay)
     .sort((a, b) => a.issueDate.localeCompare(b.issueDate) || (a.issueTime ?? '').localeCompare(b.issueTime ?? '') || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   const monthlyRecords = selected.filter((ticket) => ticketSettlementMode(ticket) === 'monthly')
@@ -102,7 +111,7 @@ export const buildReport = (tickets: TicketRecord[], query: ReportQuery) => {
   }
   return {
     mode: query.mode,
-    title: show69 ? '69秀 · ' + query.month + ' 月报' : query.mode === 'day' ? '出票盈利日报' : query.mode === 'month' ? '出票盈利月报' : query.mode === 'all' ? '出票盈利累计报表' : '出票盈利区间报表',
+    title: ledger ? ledger.label + ' · ' + query.month + ' 月报' : query.mode === 'day' ? '出票盈利日报' : query.mode === 'month' ? '出票盈利月报' : query.mode === 'all' ? '出票盈利累计报表' : '出票盈利区间报表',
     ...range,
     supplierId: query.supplierId,
     projectName: cleanProjectLabel(query.projectName ?? ''),
