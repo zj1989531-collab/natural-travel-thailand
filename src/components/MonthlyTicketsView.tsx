@@ -19,7 +19,7 @@ export function MonthlyTicketsView({ selected, onSelect, onBack, children }: {
   return <section className="monthly-tickets-view" aria-labelledby="monthly-tickets-title">
     <button className="text-action monthly-ticket-back" type="button" onClick={onBack}>‹ 返回首页</button>
     <div className="records-heading"><div><p className="eyebrow">月度结算</p><h1 id="monthly-tickets-title">月结票</h1></div></div>
-    <p className="sheet-copy">独立账本不计入主账本。月报请到主导航「报表」查看。</p>
+    <p className="sheet-copy">独立账本不计入主账本日报、月报、年报及排行。月报请到主导航「报表」查看。</p>
     <div className="monthly-ticket-channels" role="group" aria-label="月结票表单通道">
       {channels.map(channel => <button key={channel.id} type="button" className={selected === channel.id ? 'selected' : ''} aria-pressed={selected === channel.id} aria-controls={selected === channel.id ? 'monthly-ticket-form' : undefined} onClick={() => onSelect(channel.id)}>
         <strong>{channel.name}</strong><span>{channel.description}</span>
