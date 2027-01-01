@@ -241,3 +241,13 @@ describe('report period shortcuts', () => {
     expect(() => reportShortcutQuery(filters, 'last-month', '2026-02-30')).toThrow('日期无效')
   })
 })
+
+it('keeps 69 monthly sales separate and filters dates and deleted tickets', () => {
+  const show = ticket('show', {projectName: '69秀', settlementMode: 'monthly'})
+  const rows = [show, ticket('main'), {...show,id:'old',issueDate:'2026-09-30'}, {...show,id:'gone',deletedAt:show.createdAt}]
+  const result = buildReport(rows, query({projectName:'69秀'}))
+  expect(result.records.map(row=>row.id)).toEqual(['show'])
+  expect(result.recordedPeople).toBe(3)
+  expect(result.summary).toMatchObject({count:1, profitThb:150})
+  expect(buildReport(rows,query()).records.map(row=>row.id)).toEqual(['main'])
+})

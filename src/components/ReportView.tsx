@@ -1,3 +1,4 @@
+import { isShow69Project } from '../lib/show69'
 import { useMemo, useState } from 'react'
 import type { Project, Supplier, TicketRecord } from '../types'
 import { formatNumber, formatThb, getBangkokDate, getBangkokMonth, getBangkokTime } from '../lib/format'
@@ -54,7 +55,7 @@ function RecordTable({ records, caption }: { records: TicketRecord[]; caption: s
 export function ReportPreview({ report, supplierName, pendingCount = 0, generatedAt }: { report: LedgerReport; supplierName: string; pendingCount?: number; generatedAt: string }) {
   const itemsOnly = report.projectName === '药品' || report.records.length > 0 && report.records.every(isItemQuantity)
   const unnamedCount = [...report.records, ...(report.mode === 'day' ? report.monthlyRecords : [])].filter(ticket => !ticket.guestName?.trim()).length
-  return <article className="report-paper" aria-label="格式化报表预览">
+  return <article className="report-paper" aria-label="{show69 ? '69秀月报' : '格式化报表'}预览">
     <header className="report-paper-heading">
       <p className="eyebrow">票务盈利簿 · THB · Asia/Bangkok</p>
       <h2>{report.title}</h2>
@@ -108,6 +109,11 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
     const range = monthDateRange(month)
     return { mode: 'month', month, date: getBangkokDate(), startDate: range.start, endDate: range.end, supplierId: '', projectName: '', guestName: '' }
   })
+  const show69 = query.projectName === '69秀'
+  const selectProject = (projectName: string) => setQuery(current => ({
+    ...current, projectName,
+    ...(projectName === '69秀' || show69 ? { mode: 'month' as const, month: current.month || getBangkokMonth(), guestName: '', supplierId: '' } : {})
+  }))
   const result = useMemo(() => {
     try { return { report: buildReport(tickets, query), error: '' } }
     catch (error) { return { report: null, error: error instanceof Error ? error.message : '报表暂时无法生成。' } }
@@ -132,20 +138,25 @@ export function ReportView({ tickets, suppliers, projects = [], onExportLedger, 
   }
 
   return <>
-    <section className="records-heading report-screen-heading"><div><p className="eyebrow">在线预览 · 不含独立账本</p><h1>格式化报表</h1></div><div className="heading-actions report-export-actions"><button className="secondary-button small" type="button" disabled={!result.report || exporting} onClick={() => void exportCurrentReport()}>{exporting ? '正在导出…' : '导出当前报表 Excel'}</button>{onExportLedger && <button className="secondary-button small" type="button" onClick={onExportLedger}>导出主账本 Excel · {ledgerCount ?? 0}</button>}<button className="secondary-button small" type="button" disabled={!result.report} onClick={() => window.print()}>打印 / 保存 PDF</button></div></section>
+    <section className="records-heading report-screen-heading"><div><p className="eyebrow">{show69 ? '独立账本 · 不计入主账本' : '主账本 · 不含独立账本'}</p><h1>格式化报表</h1></div><div className="heading-actions report-export-actions"><button className="secondary-button small" type="button" disabled={!result.report || exporting} onClick={() => void exportCurrentReport()}>{exporting ? '正在导出…' : '导出当前报表 Excel'}</button>{!show69 && onExportLedger && <button className="secondary-button small" type="button" onClick={onExportLedger}>导出主账本 Excel · {ledgerCount ?? 0}</button>}<button className="secondary-button small" type="button" disabled={!result.report} onClick={() => window.print()}>打印 / 保存 PDF</button></div></section>
+    <div className="report-quick-periods" role="group" aria-label="选择账本">
+      <button type="button" className={show69 ? 'secondary-button small' : 'primary-button small'} aria-pressed={!show69} onClick={() => selectProject('')}>主账本</button>
+      <button type="button" className={show69 ? 'primary-button small' : 'secondary-button small'} aria-pressed={show69} onClick={() => selectProject('69秀')}>69秀月报</button>
+    </div>
     {exportError && <p className="form-error" role="alert">{exportError}</p>}
-    <div className="report-quick-periods" role="group" aria-label="快捷报表日期"><button type="button" className="secondary-button small" aria-pressed={query.mode === 'day' && query.date === today} onClick={() => applyShortcut('today')}>今天</button><button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === currentMonth} onClick={() => applyShortcut('this-month')}>本月</button><button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === lastMonth} onClick={() => applyShortcut('last-month')}>上月</button></div>
+    <div className="report-quick-periods" role="group" aria-label="快捷报表日期">{!show69 && <button type="button" className="secondary-button small" aria-pressed={query.mode === 'day' && query.date === today} onClick={() => applyShortcut('today')}>今天</button>}<button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === currentMonth} onClick={() => applyShortcut('this-month')}>本月</button><button type="button" className="secondary-button small" aria-pressed={query.mode === 'month' && query.month === lastMonth} onClick={() => applyShortcut('last-month')}>上月</button></div>
     <section className="report-controls" aria-label="报表筛选">
-      <label>报表类型<select value={query.mode} onChange={(event) => update('mode', event.target.value as ReportMode)}><option value="day">日报</option><option value="month">月报</option><option value="range">自定义日期范围</option><option value="all">全部日期（累计）</option></select></label>
+      {!show69 && <label>报表类型<select value={query.mode} onChange={(event) => update('mode', event.target.value as ReportMode)}><option value="day">日报</option><option value="month">月报</option><option value="range">自定义日期范围</option><option value="all">全部日期（累计）</option></select></label>}
       {query.mode === 'day' && <label>报表日期<input type="date" value={query.date} onChange={(event) => update('date', event.target.value)} /></label>}
       {query.mode === 'month' && <label>报表月份<input type="month" value={query.month} onChange={(event) => update('month', event.target.value)} /></label>}
       {query.mode === 'range' && <><label>开始日期<input type="date" value={query.startDate} onChange={(event) => update('startDate', event.target.value)} /></label><label>结束日期<input type="date" value={query.endDate} onChange={(event) => update('endDate', event.target.value)} /></label></>}
-      <label>查询项目<select value={query.projectName ?? ''} onChange={(event) => update('projectName', event.target.value)}><option value="">全部项目</option>{names.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+      <label>查询项目<select value={query.projectName ?? ''} onChange={(event) => selectProject(event.target.value)}><option value="">全部项目</option><option value="69秀">69秀月报（独立）</option>{names.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
       <label>报表供货商<select value={query.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">全部供货商</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
       <label>客户姓名<input type="search" value={query.guestName ?? ''} onChange={(event) => update('guestName', event.target.value)} placeholder="输入姓名查询，可输入部分姓名" /></label>
     </section>
     <p className="report-scroll-hint">手机上以卡片展示记录明细；打印时保留完整报表表格。</p>
+    {show69 && result.report && <p className="report-note" role="status">{query.month} · {result.report.counts.effectiveOrderCount} 单 · {result.report.recordedPeople} 人 · 利润 {formatThb(result.report.summary.profitThb)}</p>}
     {result.error && <p className="form-error report-error" role="alert">{result.error}</p>}
-    {result.report && <ReportPreview report={result.report} supplierName={supplierName} pendingCount={tickets.filter((ticket) => !ticket.deletedAt && ticket.syncStatus !== 'synced').length} generatedAt={generatedAt} />}
+    {result.report && <ReportPreview report={result.report} supplierName={supplierName} pendingCount={tickets.filter((ticket) => !ticket.deletedAt && (show69 ? isShow69Project(ticket.projectName) : !isIndependentLedgerProject(ticket.projectName)) && ticket.syncStatus !== 'synced').length} generatedAt={generatedAt} />}
   </>
 }
