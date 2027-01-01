@@ -33,7 +33,10 @@ describe('79 show independent ledger', () => {
       expect(report.monthlyRecords).toEqual([])
     }
     for (const projectName of ['79秀', '格兰岛跟团一日游', '东方嘉年华']) {
-      const report = buildReport(rows, { ...query, projectName })
+      const monthly = buildReport(rows, { ...query, projectName })
+      expect(monthly.records.map(row => row.projectName)).toEqual([projectName])
+      expect(monthly.summary.profitThb).toBe(100)
+      const report = buildReport(rows, { ...query, mode: 'day', projectName })
       expect(report.records).toEqual([])
       expect(report.quantity.recordCount).toBe(0)
       expect(report.summary.profitThb).toBe(0)
